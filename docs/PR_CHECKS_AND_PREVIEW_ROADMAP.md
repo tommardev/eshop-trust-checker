@@ -111,7 +111,7 @@ Give reviewers and stakeholders a live URL for every feature PR and `main` while
 
 | Option | Runtime Fit for This App | Pros | Cons / Watch-outs |
 | :--- | :--- | :--- | :--- |
-| **Vercel** *(Recommended)* | Full Node.js Serverless (`node:tls`, `node:dns/promises`, `node:net` supported) | Zero-config Next.js 14 App Router; automatic per-PR preview URLs + PR comment + GitHub Deployment status | Hobby plan has 10s serverless timeout (`AuditEngine` uses 2.5s–4s parallel timeouts, which fits); check Hobby commercial-use limits |
+| **Vercel** *(Recommended)* | Full Node.js Serverless (`node:tls`, `node:dns/promises`, `node:net` supported) | Zero-config Next.js 15 App Router; automatic per-PR preview URLs + PR comment + GitHub Deployment status | Hobby plan has 10s serverless timeout (`AuditEngine` uses 2.5s–4s parallel timeouts, which fits); check Hobby commercial-use limits |
 | **Netlify** | Next.js Runtime + Node.js Functions | Built-in Deploy Previews per PR; Netlify MCP already configured in workspace | Verify `node:tls` outbound port 443 socket behavior with `@netlify/plugin-nextjs` |
 | **Cloud Run / Firebase App Hosting / Railway** | Persistent or container Node.js (`npm run start`) | No serverless timeout or socket quirks; keeps in-memory `VvtatChecker.blockedSet` warm | Needs custom GitHub Actions workflow for per-PR preview cleanup (except Railway/Firebase PR previews) |
 | **GitHub Pages** *(Unsupported / Excluded)* | Static files only (`output: 'export'`) | Free for public static sites | **Not viable:** breaks `force-dynamic` API routes (`/api/check`, `/api/sync-blacklist`), `node:tls`, `node:dns/promises`, `node:net`, and has no native per-PR preview URLs |
@@ -155,11 +155,11 @@ Give reviewers and stakeholders a live URL for every feature PR and `main` while
 
 Protect the repo against vulnerable packages, leaked secrets, and SSRF/XSS regressions.
 
-- [ ] **4.1 Enable Dependabot Vulnerability Alerts & add `.github/dependabot.yml`**
-  - **Why:** GitHub Vulnerability Alerts are currently disabled (`404`), and no automated dependency update config exists.
-  - **Files:** `.github/dependabot.yml` (plus GitHub Repo Settings)
+- [ ] **4.1 Add `.github/dependabot.yml` & verify Dependabot security updates**
+  - **Why:** GitHub Dependabot Vulnerability Alerts are already enabled (`HTTP 204`; see `docs/REPO_AND_HOSTING_CONFIG.md`), while `.github/dependabot.yml` (and verifying Dependabot security updates) remains pending (tracked in Issue `#16`).
+  - **Files:** `.github/dependabot.yml` (plus GitHub Repo Settings verification)
   - **Steps:**
-    1. In GitHub **Settings -> Code security**, enable **Dependabot alerts** and **Dependabot security updates**.
+    1. In GitHub **Settings -> Code security**, confirm **Dependabot alerts** (already enabled) and **Dependabot security updates** are enabled.
     2. Create `.github/dependabot.yml` with weekly grouped updates for `npm` (`directory: "/"`) and `github-actions` (`open-pull-requests-limit: 5`).
     3. Note: Keep `docs/AUTOMATION_WORKFLOW.md` Core 1a in mind—Dependabot PRs count as open PRs and pause issue sidecars until merged or closed.
   - **Verify:** `.github/dependabot.yml` parses cleanly and Dependabot alerts show enabled (`gh api repos/tommardev/eshop-trust-checker/vulnerability-alerts`).
@@ -171,11 +171,12 @@ Protect the repo against vulnerable packages, leaked secrets, and SSRF/XSS regre
     2. Add an `audit` job running `npm audit --audit-level=high` on PRs and weekly schedule, using minimal `permissions: { contents: read }`, `timeout-minutes: 10`, SHA-pinned actions, and `persist-credentials: false`.
   - **Verify:** `audit` job passes cleanly on `main`.
 
-- [ ] **4.3 Add secret scanning on PRs**
+- [ ] **4.3 Add optional PR-time secret scanning (`Gitleaks`)**
+  - **Status:** `.env.example` (added in `#15`) and GitHub Secret Scanning + Push Protection are **already enabled** (see `docs/REPO_AND_HOSTING_CONFIG.md`); adding PR-time Gitleaks in `.github/workflows/security.yml` remains optional/pending (tracked in Issue `#17`).
   - **Files:** `.github/workflows/security.yml`
   - **Steps:**
-    1. Add a Gitleaks check (`gitleaks/gitleaks-action` and `actions/checkout` pinned to 40-char commit SHAs, with `fetch-depth: 0`, `persist-credentials: false`, `permissions: { contents: read }`, `timeout-minutes: 10`, and `GITHUB_TOKEN`), and/or enable GitHub Secret Scanning in repo settings if available for your plan.
-    2. Add `.env.example` (empty variable names only, zero real secrets) if env vars are introduced in Phase 3.
+    1. Add an optional PR-time Gitleaks check (`gitleaks/gitleaks-action` and `actions/checkout` pinned to 40-char commit SHAs, with `fetch-depth: 0`, `persist-credentials: false`, `permissions: { contents: read }`, `timeout-minutes: 10`, and `GITHUB_TOKEN`) to complement GitHub's already-enabled Secret Scanning and Push Protection.
+    2. Keep `.env.example` limited to empty variable names only (zero real secrets).
   - **Verify:** Workflow fails if a dummy test secret pattern is tested locally/in a branch and passes cleanly on `main`.
 
 - [x] **4.4 Add static security analysis (CodeQL)**
@@ -199,10 +200,11 @@ Standardize code style, PR metadata, and merge rules.
     3. Format existing files in a dedicated `style:` commit so PR diffs stay clean, then add `npm run format:check` to CI.
   - **Verify:** `npm run format:check` exits `0`.
 
-- [ ] **5.2 Add `.github/PULL_REQUEST_TEMPLATE.md`**
+- [ ] **5.2 Update existing `.github/PULL_REQUEST_TEMPLATE.md`**
+  - **Status:** `.github/PULL_REQUEST_TEMPLATE.md` already exists with Summary, Linked Issue, What Changed, Validation, and Follow-Up Issues sections and will be enhanced/aligned in Issue `#16` / `#45`.
   - **Files:** `.github/PULL_REQUEST_TEMPLATE.md`
-  - **Steps:** Include concise sections: Summary, Linked Issue (`Closes #`), Automated Validation (`lint`, `tsc`, `test`, `build`), Security/SSRF & Offline Test Mock checklist, and Preview URL link.
-  - **Verify:** Opening a new PR auto-populates the template.
+  - **Steps:** Update the existing template to include Security/SSRF & Offline Test Mock checklist items and a Preview URL link alongside Summary, Linked Issue (`Closes #`), and Automated Validation (`lint`, `tsc`, `test`, `build`).
+  - **Verify:** Opening a new PR auto-populates the updated template.
 
 - [ ] **5.3 Add `.github/CODEOWNERS` and Conventional PR Title check**
   - **Files:** `.github/CODEOWNERS`, `.github/workflows/pr-hygiene.yml`
@@ -245,6 +247,7 @@ Add these once UI components (`#7`, `#8`), `/api/check` (`#6`), and test suite (
 ## References
 
 - **Repo instructions & helpers:** [`AGENTS.md`](../AGENTS.md), [`docs/agents/stack.md`](agents/stack.md), [`docs/agents/testing.md`](agents/testing.md), [`docs/agents/security.md`](agents/security.md), [`docs/agents/ui-ux.md`](agents/ui-ux.md)
+- **Live repo & hosting config inventory:** [`docs/REPO_AND_HOSTING_CONFIG.md`](REPO_AND_HOSTING_CONFIG.md)
 - **Automation & single-PR rules:** [`docs/AUTOMATION_WORKFLOW.md`](AUTOMATION_WORKFLOW.md)
 - **Runtime & config files:** [`package.json`](../package.json), [`tsconfig.json`](../tsconfig.json), [`.eslintrc.json`](../.eslintrc.json), [`src/lib/ssl-checker.ts`](../src/lib/ssl-checker.ts), [`src/lib/security.ts`](../src/lib/security.ts), [`src/app/api/check/route.ts`](../src/app/api/check/route.ts), [`src/app/api/sync-blacklist/route.ts`](../src/app/api/sync-blacklist/route.ts)
 

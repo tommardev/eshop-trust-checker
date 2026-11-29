@@ -11,11 +11,13 @@ Host project standard (`repo:`) wins on architecture, stack, naming, and data va
 
 ### Canonical
 
-- `repo:` `src/lib/audit-engine.ts` executes independent checkers concurrently using `Promise.all`:
+- `repo:` `src/lib/audit-engine.ts` executes all 5 independent checkers concurrently using `Promise.all` (then runs `JarChecker.lookupEntity` using the scraped company code):
 ```typescript
-const [blacklistCheck, whoisInfo, scrapedData] = await Promise.all([
+const [blacklistCheck, lbCheck, whoisInfo, sslInfo, scrapedData] = await Promise.all([
   Promise.resolve(VvtatChecker.isBlocked(rawDomain)),
+  Promise.resolve(LbChecker.isFlagged(rawDomain)),
   WhoisChecker.checkDomain(rawDomain),
+  SslChecker.checkCertificate(rawDomain),
   WebScraper.analyzeWebsite(normalizedUrl),
 ]);
 ```

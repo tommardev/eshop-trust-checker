@@ -1,13 +1,14 @@
 # AGENTS.md
 
-> README is for humans. This file is for coding agents.
+> **Doc boundaries:** `README.md` = public human docs; `AGENTS.md` + `docs/agents/` = reusable coding-agent rules;
+> `docs/REPO_AND_HOSTING_CONFIG.md` = live project/hosting state; `docs/decisions/` = historical ADRs.
 
 ## Project
 
 `eshop-trust-checker` is an automated Lithuanian e-commerce trust and compliance audit engine. It evaluates online shops against VVTAT 5 golden consumer rules, official court-ordered blocked domain lists, state enterprise registry (JAR) company code validation via Modulo 11, domain age (WHOIS/RDAP), and HTML scraping for legal disclosures and return policies.
 
 **Stack:** Next.js 15.5.29 (App Router), React 18.3.1, TypeScript 5.6.3, Tailwind CSS 3.4.14, Cheerio 1.0.0.
-**Hosting:** Vercel GitHub App already connected (`https://eshop-trust-checker.vercel.app`, automatic PR previews enabled; Roadmap Task `3.3` complete).
+**Hosting & Live Config:** See `docs/REPO_AND_HOSTING_CONFIG.md` for live repo governance, Vercel hosting/preview state, configured env/secrets status, and active workflows.
 
 ## Precedence
 
@@ -25,7 +26,8 @@ Do not invent a second style guide. Do not average conflicting rules.
 - Build: `npm run build`
 - Start production: `npm run start`
 - Lint: `npm run lint`
-- Typecheck: `npx tsc --noEmit`
+- Typecheck: `npx tsc --noEmit --incremental false` (clean CI/validation check; `npx tsc --noEmit` locally)
+- Test: `npm test` (offline unit tests)
 - Restore agent skills: `npx skills experimental_install --yes`
 
 ## Tools
@@ -47,6 +49,9 @@ docs/
   PRD.md                                Product requirements & user journeys
   AUTOMATION_WORKFLOW.md                Autonomous planning & implementation specs
   VVTAT_CRITERIA_AND_DATA_SOURCES.md    Official sources, rules, & criteria
+  REPO_AND_HOSTING_CONFIG.md            Live repo governance, hosting, secrets status, & workflows
+  PR_CHECKS_AND_PREVIEW_ROADMAP.md      CI/CD, preview, & security gates roadmap
+  decisions/                            Historical architecture decision records (ADRs)
   agents/                               On-demand helper deep-dives
 src/
   data/                                 Static datasets & cached registries
@@ -65,7 +70,7 @@ src/
 
 ## Conventions
 
-- Classes with public static methods for checkers (`AuditEngine`, `VvtatChecker`, `JarChecker`, `WebScraper`, `WhoisChecker`).
+- Classes with public static methods for checkers and helpers (`AuditEngine`, `VvtatChecker`, `LbChecker`, `JarChecker`, `WebScraper`, `WhoisChecker`, `SslChecker`, `Security`, `SyncBlacklistAuth`).
 - Domain normalization strips protocol, auth, paths, and query params (`VvtatChecker.normalizeDomain`).
 - Lithuanian 9-digit company code verification enforces Modulo 11 check digits (`JarChecker.validateCompanyCodeFormat`).
 - HTTP requests must specify an `AbortController` timeout (2.5s–4s) to avoid hanging serverless functions.
@@ -74,7 +79,7 @@ src/
 
 ## Boundaries
 
-- **Always:** Validate and sanitize target domains before scraping; enforce SSRF protections against internal/private IP ranges; use strict HTTP timeouts; check TypeScript types (`npx tsc --noEmit`).
+- **Always:** Validate and sanitize target domains before scraping; enforce SSRF protections against internal/private IP ranges; use strict HTTP timeouts; check TypeScript types (`npx tsc --noEmit --incremental false`).
 - **Ask first:** Adding new external npm dependencies; database migrations; altering scoring thresholds in `AuditEngine`; modifying public API schemas.
 - **Never:** Commit secrets or `.env.local`; execute unscoped network calls to loopback/private IPs; use `dangerouslySetInnerHTML` with scraped web content; skip hooks; delete failing tests to go green; manually bump `"version"` in `package.json`, `package-lock.json`, or `.release-please-manifest.json`, or hand-edit `CHANGELOG.md` in feature/fix PRs.
 
@@ -96,15 +101,18 @@ src/
 
 This file is the index. Helpers are not always-on. Before you edit an area, **Read** the matching helper:
 
-| When you are editing                                    | Read first                      |
-| ------------------------------------------------------- | ------------------------------- |
-| Planning, backlog, or GitHub Issues                     | `docs/agents/planning.md`       |
-| Stack, dependencies, or versions                        | `docs/agents/stack.md`          |
-| Module layout, imports, naming, CI workflows, or seams  | `docs/agents/conventions.md`    |
-| Audit orchestration, scraping, or code patterns         | `docs/agents/best-practices.md` |
-| UI components, styling, or accessibility                | `docs/agents/ui-ux.md`          |
-| Tests or test fixtures                                  | `docs/agents/testing.md`        |
-| Network calls, scraping boundaries, or secrets          | `docs/agents/security.md`       |
+| When you are editing                                           | Read first                              |
+| -------------------------------------------------------------- | --------------------------------------- |
+| Planning, backlog, or GitHub Issues                            | `docs/agents/planning.md`               |
+| Stack, dependencies, or versions                               | `docs/agents/stack.md`                  |
+| Module layout, imports, naming, CI workflows, or seams         | `docs/agents/conventions.md`            |
+| Audit orchestration, scraping, or code patterns                | `docs/agents/best-practices.md`         |
+| UI components, styling, or accessibility                       | `docs/agents/ui-ux.md`                  |
+| Tests or test fixtures                                         | `docs/agents/testing.md`                |
+| Network calls, scraping boundaries, or secrets                 | `docs/agents/security.md`               |
+| Live hosting, GitHub ruleset, workflows, or secret/env status  | `docs/REPO_AND_HOSTING_CONFIG.md`       |
+| CI/CD, preview, or security roadmap tasks                      | `docs/PR_CHECKS_AND_PREVIEW_ROADMAP.md` |
+| Historical architecture & governance decisions (ADRs)          | `docs/decisions/`                       |
 
 ## Gotchas
 

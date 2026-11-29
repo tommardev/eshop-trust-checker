@@ -8,7 +8,7 @@ How new code should look and where it plugs in. Read this before adding a module
 
 ## Naming and Layout
 
-- `repo:` PascalCase for classes (`AuditEngine`, `VvtatChecker`, `JarChecker`, `WebScraper`, `WhoisChecker` in `src/lib/`).
+- `repo:` PascalCase for classes (`AuditEngine`, `VvtatChecker`, `LbChecker`, `JarChecker`, `WebScraper`, `WhoisChecker`, `SslChecker`, `Security`, `SyncBlacklistAuth` in `src/lib/`).
 - `repo:` Kebab-case for module files (`src/lib/audit-engine.ts`, `src/lib/vvtat-checker.ts`).
 - `repo:` Static helper classes with public static methods for domain check engines (`VvtatChecker.isBlocked()`, `JarChecker.validateCompanyCodeFormat()`).
 - `repo:` TypeScript interfaces and types in `src/types/audit.ts` (`TrustAuditResult`, `AuditCheckItem`, `LegalEntityInfo`, `DomainSecurityInfo`).
@@ -23,7 +23,7 @@ How new code should look and where it plugs in. Read this before adding a module
 ## Errors and Fallbacks
 
 - `repo:` Resilience over failure: checkers catch network errors / timeouts and return fallback objects rather than throwing uncaught exceptions to `AuditEngine` (`src/lib/whois-checker.ts`, `src/lib/scraper.ts`).
-- `repo:` Strict timeout bounds using `AbortController` (2500ms for WHOIS/RDAP, 4000ms for WebScraper) to prevent request hanging (`src/lib/whois-checker.ts#L23-L30`).
+- `repo:` Strict timeout bounds using `AbortController` / TLS socket timeouts (`WhoisChecker.DEFAULT_TIMEOUT_MS` 2500ms clamped 2500–4000ms, `SslChecker.DEFAULT_TIMEOUT_MS` 3000ms clamped 2500–4000ms, and `Security.safeFetchText` / `Security.DEFAULT_TIMEOUT_MS` 4000ms for `WebScraper` and `VvtatChecker`) to prevent request hanging.
 - `golden:` Do not swallow errors silently without logging or assigning a structured audit status (`status: 'WARN' | 'FAIL' | 'INFO'`). Never log secrets or raw PII.
 
 ## Where New Code Goes
