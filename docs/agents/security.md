@@ -15,7 +15,7 @@ Because this application fetches external web pages submitted by untrusted users
   - Private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`)
   - Cloud metadata endpoints (`169.254.169.254`)
   - Link-local and non-routable addresses
-- `repo:` **Strict Timeout Enforcement:** All outgoing HTTP and TLS requests MUST enforce timeouts <= 4000ms using `AbortController` or socket timeouts (`Security.safeFetchText` / `Security.DEFAULT_TIMEOUT_MS` in `src/lib/security.ts`, `WhoisChecker.DEFAULT_TIMEOUT_MS` / `MAX_TIMEOUT_MS` in `src/lib/whois-checker.ts`, and `SslChecker.DEFAULT_TIMEOUT_MS` / `MAX_TIMEOUT_MS` in `src/lib/ssl-checker.ts`) to prevent denial-of-service via slow target responses.
+- `repo:` **Strict Timeout Enforcement:** All outgoing HTTP and TLS requests MUST enforce timeouts <= 4000ms using `AbortController` or socket timeouts (`Security.safeFetchText` / `Security.DEFAULT_TIMEOUT_MS` in `src/lib/security.ts`, `WhoisChecker.normalizeOptions` (`DEFAULT_TIMEOUT_MS` / `MAX_TIMEOUT_MS` in `src/lib/whois-checker.ts`), and `SslChecker.normalizeOptions` (`DEFAULT_TIMEOUT_MS` / `MAX_TIMEOUT_MS` in `src/lib/ssl-checker.ts`)) to prevent denial-of-service via slow target responses.
 - `golden:` **Payload Size Limits:** Limit incoming response body size (max 2MB) when scraping to avoid memory exhaustion from hostile target servers.
 
 ## Input Sanitization & URL Normalization

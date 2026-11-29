@@ -23,7 +23,7 @@ How new code should look and where it plugs in. Read this before adding a module
 ## Errors and Fallbacks
 
 - `repo:` Resilience over failure: checkers catch network errors / timeouts and return fallback objects rather than throwing uncaught exceptions to `AuditEngine` (`src/lib/whois-checker.ts`, `src/lib/scraper.ts`).
-- `repo:` Strict timeout bounds using `AbortController` / TLS socket timeouts (`WhoisChecker.DEFAULT_TIMEOUT_MS` 2500ms clamped 2500–4000ms, `SslChecker.DEFAULT_TIMEOUT_MS` 3000ms clamped 2500–4000ms, and `Security.safeFetchText` / `Security.DEFAULT_TIMEOUT_MS` 4000ms for `WebScraper` and `VvtatChecker`) to prevent request hanging.
+- `repo:` Strict timeout bounds using `AbortController` / TLS socket timeouts (`WhoisChecker.normalizeOptions` (`DEFAULT_TIMEOUT_MS` 2500ms clamped 2500–4000ms in `src/lib/whois-checker.ts`), `SslChecker.normalizeOptions` (`DEFAULT_TIMEOUT_MS` 3000ms clamped 2500–4000ms in `src/lib/ssl-checker.ts`), and `Security.safeFetchText` / `Security.DEFAULT_TIMEOUT_MS` 4000ms for `WebScraper` and `VvtatChecker`) to prevent request hanging.
 - `golden:` Do not swallow errors silently without logging or assigning a structured audit status (`status: 'WARN' | 'FAIL' | 'INFO'`). Never log secrets or raw PII.
 
 ## Where New Code Goes
