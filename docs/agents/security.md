@@ -15,7 +15,7 @@ Because this application fetches external web pages submitted by untrusted users
   - Private networks (`10.0.0.0/8`, `172.16.0.0/12`, `192.168.0.0/16`)
   - Cloud metadata endpoints (`169.254.169.254`)
   - Link-local and non-routable addresses
-- `repo:` **Strict Timeout Enforcement:** All outgoing HTTP requests MUST use `AbortController` with timeouts <= 4000ms (`src/lib/scraper.ts#L30-L31`, `src/lib/whois-checker.ts#L23-L24`) to prevent denial-of-service via slow HTTP responses.
+- `repo:` **Strict Timeout Enforcement:** All outgoing HTTP and TLS requests MUST enforce timeouts <= 4000ms using `AbortController` or socket timeouts (`Security.safeFetchText` / `Security.DEFAULT_TIMEOUT_MS` in `src/lib/security.ts`, `WhoisChecker.normalizeOptions` (`DEFAULT_TIMEOUT_MS` / `MAX_TIMEOUT_MS` in `src/lib/whois-checker.ts`), and `SslChecker.normalizeOptions` (`DEFAULT_TIMEOUT_MS` / `MAX_TIMEOUT_MS` in `src/lib/ssl-checker.ts`)) to prevent denial-of-service via slow target responses.
 - `golden:` **Payload Size Limits:** Limit incoming response body size (max 2MB) when scraping to avoid memory exhaustion from hostile target servers.
 
 ## Input Sanitization & URL Normalization
@@ -30,7 +30,8 @@ Because this application fetches external web pages submitted by untrusted users
 ## Secrets & API Credentials
 
 - `golden:` Never commit secrets, API keys, or private tokens to the git repository.
-- `repo:` Environment variables belong in `.env.local` (ignored by `.gitignore`).
+- `repo:` Local overrides belong in `.env.local` (ignored by `.gitignore`); commit only empty placeholder names in `.env.example` (e.g., `SYNC_BLACKLIST_SECRET=`).
+- `repo:` Runtime hosting secrets (e.g., `SYNC_BLACKLIST_SECRET` for `SyncBlacklistAuth`) are configured in Vercel Preview/Production environment variables, while CI-only secrets (e.g., `VERCEL_AUTOMATION_BYPASS_SECRET`) live in GitHub Actions Repository Secrets — never in `.env.local`. See `docs/REPO_AND_HOSTING_CONFIG.md` for live configuration status.
 - `golden:` Never log credentials, API tokens, or personal data.
 
 ## CI/CD Workflow Hardening (GitHub Actions)
@@ -39,4 +40,4 @@ Because this application fetches external web pages submitted by untrusted users
 - `golden:` **Least-privilege `permissions:`** at the workflow or job level (e.g. `contents: read`; grant `statuses: write` or `security-events: write` only where required).
 - `golden:` **Checkout safety:** Set `persist-credentials: false` on `actions/checkout` and never run `pull_request_target` on untrusted PR code.
 - `golden:` **Job timeouts:** Set explicit `timeout-minutes` on every job (e.g. `5`–`15` min) to prevent hung builds or probes.
-- `repo:` **Preview bypass secret safety:** Validate `deployment_status.target_url` (`https://` + expected preview host allowlist) before sending `x-vercel-protection-bypass` (`VERCEL_AUTOMATION_BYPASS_SECRET`).
+- `repo:` **Preview bypass secret safety:** In `.github/workflows/preview-smoke.yml` (triggered by `repository_dispatch` `vercel.deployment.success` or `deployment_status`), validate the resolved preview URL (`https://`, no userinfo/port, preview host allowlist) and restrict sending `x-vercel-protection-bypass` (`VERCEL_AUTOMATION_BYPASS_SECRET`) strictly to project-scoped Vercel hosts (`^eshop-trust-checker(?:-[a-z0-9-]+)?\.vercel\.app$`).
