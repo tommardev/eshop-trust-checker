@@ -44,6 +44,9 @@ Do not invent a second style guide. Do not average conflicting rules.
 README.md                               Human project README (GitHub-visible)
 AI_CODING_README.md                     Human cheat sheet (workflow, skill cmds)
 AI_CODING_LEARN.md                      Mandatory intros and tutorials
+.agents/
+  automations/                          Harness-agnostic automation templates & local sync scripts
+  plans/                                Per-issue implementation plans (issue-<N>-<slug>.md)
 docs/
   ARCHITECTURE.md                       System architecture & data model spec
   PRD.md                                Product requirements & user journeys
@@ -81,7 +84,7 @@ src/
 
 - **Always:** Validate and sanitize target domains before scraping; enforce SSRF protections against internal/private IP ranges; use strict HTTP timeouts; check TypeScript types (`npx tsc --noEmit --incremental false`).
 - **Ask first:** Adding new external npm dependencies; database migrations; altering scoring thresholds in `AuditEngine`; modifying public API schemas.
-- **Never:** Commit secrets or `.env.local`; execute unscoped network calls to loopback/private IPs; use `dangerouslySetInnerHTML` with scraped web content; skip hooks; delete failing tests to go green; manually bump `"version"` in `package.json`, `package-lock.json`, or `.release-please-manifest.json`, or hand-edit `CHANGELOG.md` in feature/fix PRs.
+- **Never:** Commit secrets or `.env.local`; execute unscoped network calls to loopback/private IPs; use `dangerouslySetInnerHTML` with scraped web content; skip hooks; delete failing tests to go green; manually bump `"version"` in `package.json`, `package-lock.json`, or `.release-please-manifest.json`, or hand-edit `CHANGELOG.md` in feature/fix PRs; commit personal OS paths (`C:\Users\...`, `/Users/...`, `/home/...`), `projectId`, or live `~/.gemini/config/` files into `.agents/automations/`; directly overwrite live local automation configs from an autonomous session (edit sanitized templates in `.agents/automations/` via PR only; human runs the local sync script after merge).
 
 ## Testing
 
