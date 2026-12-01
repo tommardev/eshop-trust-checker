@@ -295,6 +295,9 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'npm run lint',
       'npm test',
       'npm run build',
+      '.agents/plans/.gh-commit-body.md',
+      'git commit -F .agents/plans/.gh-commit-body.md',
+      'Context:',
     ] as const;
 
     for (const token of requiredTokens) {
@@ -308,6 +311,15 @@ describe('harness-agnostic automation templates and PR contract', () => {
       grants.includes('command(gh api)'),
       false,
       'Sidecar 1 access_grants must not include unused command(gh api)',
+    );
+    assert.strictEqual(
+      grants.includes('command(git commit)'),
+      false,
+      'Sidecar 1 access_grants must not include bare command(git commit)',
+    );
+    assert.ok(
+      grants.includes('command(regex:git commit -F \\.agents/plans/\\.gh-commit-body\\.md)'),
+      'Sidecar 1 access_grants must include command(regex:git commit -F \\.agents/plans/\\.gh-commit-body\\.md)',
     );
     assert.strictEqual(
       grants.includes('command(git push)'),
@@ -341,6 +353,9 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'sync-automations.ps1',
       '### After Merge',
       'dirty',
+      '.gh-commit-body.md',
+      'commit -F .gh-commit-body.md',
+      'Context:',
     ] as const;
 
     for (const token of requiredPromptTokens) {
@@ -383,10 +398,17 @@ describe('harness-agnostic automation templates and PR contract', () => {
       ),
       'Sidecar 2 access_grants must include worktrees/issue-*-scoped git -C regex grants',
     );
+    assert.ok(
+      grants.some((g) =>
+        g.includes('git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ commit -F \\.gh-commit-body\\.md'),
+      ),
+      'Sidecar 2 access_grants must include worktree-scoped commit -F .gh-commit-body.md regex grant',
+    );
 
     const forbiddenExactGrants = [
       'command(gh pr create)',
       'command(gh issue comment)',
+      'command(git commit)',
       'command(git push)',
       'command(git -C)',
       'command(npm install)',
@@ -427,7 +449,10 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'gh pr diff',
       'worktrees/review-pr-',
       '.gh-review-body.md',
+      '.gh-commit-body.md',
+      'commit -F .gh-commit-body.md',
       'fix(review):',
+      'Context:',
       '45s',
       'rev-parse HEAD',
       '@ts-ignore',
@@ -531,6 +556,12 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'Sidecar 3 access_grants must include worktrees/review-pr-[0-9]+-scoped git -C regex grants',
     );
     assert.ok(
+      grants.some((g) =>
+        g.includes('git -C worktrees/review-pr-[0-9]+ commit -F \\.gh-commit-body\\.md'),
+      ),
+      'Sidecar 3 access_grants must include worktrees/review-pr-[0-9]+-scoped commit -F .gh-commit-body.md regex grant',
+    );
+    assert.ok(
       grants.includes('mcp(exa/web_search_exa)') && grants.includes('mcp(exa/web_fetch_exa)'),
       'Sidecar 3 access_grants must include read-only Exa MCP grants',
     );
@@ -628,7 +659,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'git ls-files .agents/plans',
       'gh issue edit 45 --add-label "planning-in-progress"',
       'git add .agents/plans/issue-45-automations.md',
-      'git commit -m "docs(plan): add implementation plan for issue #45"',
+      'git commit -F .agents/plans/.gh-commit-body.md',
       'git push origin main',
       'gh issue edit 45 --remove-label "planning-in-progress" --add-label "automation-failed"',
       'gh issue edit 45 --add-label "plan-ready" --remove-label "planning-in-progress" --remove-label "ready-for-plan"',
@@ -636,6 +667,9 @@ describe('harness-agnostic automation templates and PR contract', () => {
     ] as const;
 
     const sidecar1Rejected = [
+      'git commit -m "docs(plan): add implementation plan for issue #45"',
+      'git commit -F .agents/plans/.gh-commit-body.md --no-verify',
+      'git commit -F .env.local',
       'git push origin main --force',
       'git push origin feat/issue-45-automations',
       'gh api repos/tommardev/eshop-trust-checker/issues',
@@ -679,7 +713,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'git -C worktrees/issue-45-automations diff --stat',
       'git -C worktrees/issue-45-automations log',
       'git -C worktrees/issue-45-automations add -A',
-      'git -C worktrees/issue-45-automations commit -m "feat: harden sidecar templates"',
+      'git -C worktrees/issue-45-automations commit -F .gh-commit-body.md',
       'git push -u origin feat/issue-45-automations',
       'git push -u origin fix/issue-45-automations',
       'gh pr create --draft --base main --head feat/issue-45-automations --title "feat: harden sidecar templates" --body-file worktrees/issue-45-automations/.gh-pr-body.md',
@@ -691,6 +725,9 @@ describe('harness-agnostic automation templates and PR contract', () => {
     ] as const;
 
     const sidecar2Rejected = [
+      'git -C worktrees/issue-45-automations commit -m "feat: harden sidecar templates"',
+      'git -C worktrees/issue-45-automations commit -F .gh-commit-body.md --no-verify',
+      'git -C worktrees/issue-45-automations commit -F .env.local',
       'git push origin main --force',
       'git push -u origin main',
       'gh pr create --base main --head feat/issue-45-test --title "feat: x" --body-file worktrees/issue-45-test/.gh-pr-body.md',
@@ -733,7 +770,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'git -C worktrees/review-pr-52 log origin/main..HEAD --format=%s',
       'git -C worktrees/review-pr-52 rev-parse HEAD',
       'git -C worktrees/review-pr-52 add -A',
-      'git -C worktrees/review-pr-52 commit -m "fix(review): fail closed on merge conflict"',
+      'git -C worktrees/review-pr-52 commit -F .gh-commit-body.md',
       'npx tsc -p worktrees/review-pr-52/tsconfig.json --noEmit --incremental false',
       'npm --prefix worktrees/review-pr-52 run lint',
       'npm --prefix worktrees/review-pr-52 test',
@@ -750,6 +787,9 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'git push origin main --force',
       'git push origin main',
       'git -C worktrees/review-pr-52 commit -m "feat: x"',
+      'git -C worktrees/review-pr-52 commit -m "fix(review): bypass file"',
+      'git -C worktrees/review-pr-52 commit -F .gh-commit-body.md --no-verify',
+      'git -C worktrees/review-pr-52 commit -F .env.local',
       'git -C worktrees/review-pr-52 push origin main',
       'gh pr review 52 --approve',
       'gh pr merge 52 --squash',
