@@ -93,7 +93,12 @@ function Resolve-NormalizedRepoPath {
         $InputRepoPath
     }
 
-    return ($rawPath -replace '\\', '/').TrimEnd('/')
+    $normalized = ($rawPath -replace '\\', '/').TrimEnd('/')
+    if ($normalized -match '^([A-Z]):/') {
+        $normalized = $Matches[1].ToLowerInvariant() + $normalized.Substring(1)
+    }
+
+    return $normalized
 }
 
 function Resolve-LanguageServerExe {
@@ -121,7 +126,7 @@ function Resolve-LanguageServerExe {
         }
     }
 
-    return 'agentapi'
+    throw 'Unable to locate Antigravity language_server.exe automatically. Pass -LanguageServerExe <path> or set the ANTIGRAVITY_LANGUAGE_SERVER_EXE environment variable.'
 }
 
 $normalizedRepoPath = Resolve-NormalizedRepoPath -InputRepoPath $RepoPath
@@ -146,6 +151,7 @@ $automations = @(
 )
 
 # 1. Timestamped backup outside $TargetDir before overwriting any existing files
+$TargetDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($TargetDir)
 $targetParent = Split-Path -Path $TargetDir -Parent
 if ([string]::IsNullOrWhiteSpace($targetParent)) {
     $targetParent = (Get-Location).Path
@@ -219,7 +225,7 @@ if (-not $SkipEnableInConfig) {
     $sidecarsMap = $config['sidecars']
     $inheritedProjectId = ''
 
-    foreach ($sourceId in @('github-issue-implementation-plan-generator', 'plan-ready-issue-implementer')) {
+    foreach ($sourceId in ($automations | ForEach-Object { $_.Id })) {
         if ($sidecarsMap.Contains($sourceId) -and ($sidecarsMap[$sourceId] -is [System.Collections.IDictionary])) {
             $entry = $sidecarsMap[$sourceId]
             if ($entry.Contains('projectId') -and -not [string]::IsNullOrWhiteSpace([string]$entry['projectId'])) {

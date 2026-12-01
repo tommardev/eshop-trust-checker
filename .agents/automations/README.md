@@ -42,7 +42,7 @@ Every `sidecar.template.json` file is parameterized exclusively with these four 
 | Placeholder | Description | Example Rendered Value |
 | :--- | :--- | :--- |
 | `${REPO_PATH}` | Forward-slash absolute path to the local repository root | `<repo-root>` |
-| `${LANGUAGE_SERVER_EXE}` | Local Antigravity `language_server.exe` (or `agentapi`) binary path | `<antigravity-bin>/language_server.exe` |
+| `${LANGUAGE_SERVER_EXE}` | Local Antigravity `language_server.exe` binary path | `<antigravity-bin>/language_server.exe` |
 | `${MODEL}` | Antigravity model ID for the sidecar | `gemini-4-neon-high` |
 | `${CRON}` | Full schedule expression (`CRON_TZ=<IANA> <5-field cron>`) | `CRON_TZ=Europe/Vilnius 10 * * * *` |
 
@@ -72,7 +72,10 @@ pwsh -File .agents/automations/antigravity/sync-automations.ps1
 | `-ConfigPath` | `~/.gemini/config/config.json` | Live Antigravity user config file (`enabled` + preserved `projectId`) |
 | `-RepoPath` | Auto-detected repo root | Override forward-slash repository path injected into `${REPO_PATH}` |
 | `-LanguageServerExe` | Auto-detected local binary | Override local Antigravity binary path injected into `${LANGUAGE_SERVER_EXE}` |
+| `-Sidecar1Model` | `gemini-4-neon-high` | Override model used by `github-issue-implementation-plan-generator` |
+| `-Sidecar2Model` | `gemini-4-neon-medium` | Override model used by `plan-ready-issue-implementer` |
 | `-Sidecar3Model` | `gemini-4-neon-high` | Override independent model used by `pr-review-and-fix` |
+| `-CronZone` | `Europe/Vilnius` | Override IANA timezone injected into `${CRON}` (`CRON_TZ=<IANA>`) |
 | `-SkipEnableInConfig` | `$false` | Render `sidecar.json` files without modifying `config.json` |
 
 ### Backups & Validation
