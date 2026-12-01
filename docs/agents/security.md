@@ -41,3 +41,10 @@ Because this application fetches external web pages submitted by untrusted users
 - `golden:` **Checkout safety:** Set `persist-credentials: false` on `actions/checkout` and never run `pull_request_target` on untrusted PR code.
 - `golden:` **Job timeouts:** Set explicit `timeout-minutes` on every job (e.g. `5`–`15` min) to prevent hung builds or probes.
 - `repo:` **Preview bypass secret safety:** In `.github/workflows/preview-smoke.yml` (triggered by `repository_dispatch` `vercel.deployment.success` or `deployment_status`), validate the resolved preview URL (`https://`, no userinfo/port, preview host allowlist) and restrict sending `x-vercel-protection-bypass` (`VERCEL_AUTOMATION_BYPASS_SECRET`) strictly to project-scoped Vercel hosts (`^eshop-trust-checker(?:-[a-z0-9-]+)?\.vercel\.app$`).
+
+## Local Automation Configs & Human Air-Gap
+
+- `repo:` **Git-template + human air-gap boundary:** Version-controlled templates under `.agents/automations/` (e.g., `.agents/automations/antigravity/*/sidecar.template.json`) are the sole source of truth that coding agents may edit via PRs.
+- `repo:` **Zero permission self-escalation:** Autonomous agents must **never** write directly to `~/.gemini/config/sidecars/` or `~/.gemini/config/config.json`, nor invoke `sync-automations.ps1` against the live config directory. Only the human maintainer reviews the PR diff (especially `access_grants`) and runs `pwsh -File .agents/automations/antigravity/sync-automations.ps1` locally after merge.
+- `repo:` **Sanitization hygiene:** Templates and sync scripts must never commit personal OS paths (`C:\Users\...`, `/Users/...`, `/home/...`), local workspace paths, or `projectId`; all environment-specific values must be injected at sync time via placeholders (`${REPO_PATH}`, `${LANGUAGE_SERVER_EXE}`, `${MODEL}`, `${CRON}`).
+- `golden:` **Least-privilege review grants:** Autonomous PR review sidecars (`pr-review-and-fix`) must never hold `gh pr merge`, `gh pr review`, `gh pr checkout`, `gh issue create`, `gh label create`, `npm install`, bare `git push`, or bare `git -C` grants.

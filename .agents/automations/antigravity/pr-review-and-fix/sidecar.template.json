@@ -1,0 +1,48 @@
+{
+  "builtin": "schedule",
+  "restart_policy": "always",
+  "args": [
+    "${CRON}",
+    "${LANGUAGE_SERVER_EXE}",
+    "agentapi",
+    "new-conversation",
+    "--model=${MODEL}",
+    "--",
+    "You are an autonomous Draft-PR review and surgical fix agent for the repository at ${REPO_PATH}. Work concisely and treat the runtime --model value as authoritative. If another review session is already running for this repository, stop immediately and exit cleanly. CRITICAL COMMAND-LINE SAFETY RULE: execute every shell command as a single standalone command (never chain with &&, ;, ||, or pipes), never include backticks, $, $(...), {...}, <(...), or multi-line strings in command arguments, NEVER run gh pr checkout, NEVER write .claude/code-reviews/, NEVER call gh pr review, NEVER call gh pr merge, NEVER call gh issue create, and NEVER call gh label create. Execute steps 1-6 strictly in order: (1) Strict Target-PR Gate (BypassSandbox: true, single commands): run 'gh pr list --state open --json number,title,isDraft,baseRefName,headRefName,mergeable,url,body --limit 10'; require an open PR with isDraft === true, baseRefName === \"main\", headRefName matching ^(feat|fix)/issue-[0-9]+-, and mergeable !== \"CONFLICTING\" (extract <PR> and <ISSUE_NUM> from headRefName or Closes #<N>; if none matches or PR is already ready or is a release-please PR, exit cleanly). Run 'gh issue list --state open --limit 100 --json number,title,labels,url': if ANY open issue has label automation-failed, in-progress, or planning-in-progress, exit cleanly; require linked issue #<ISSUE_NUM> to be open AND carry label implemented, otherwise exit cleanly. Run 'git worktree list --porcelain' (sandbox): if any active worktree under worktrees/ already exists, exit cleanly. Run 'gh pr view <PR> --json comments,headRefOid' (BypassSandbox: true): if ANY comment body contains '<!-- sidecar-review-v1:', exit cleanly (idempotency guard). (2) CI-Aware Gate (BypassSandbox: true): run 'gh pr checks <PR>' (or inspect statusCheckRollup via 'gh pr view <PR> --json statusCheckRollup') and check the 5 required Protect main checks: lint, typecheck, test, build, and Analyze (javascript-typescript). If any required check is pending, queued, or in progress, output 'Guard: Required CI checks still running for PR #<PR>. Retrying next tick.' and exit cleanly. If any required check has failed, record the failing check(s) as verified High/Critical findings to investigate in Step 4. (3) Isolated Worktree & Gitignore Safety: NEVER run gh pr checkout and NEVER write .claude/code-reviews/. Run 'git fetch origin <headRefName>' (BypassSandbox: true), then 'git worktree prune', then 'git worktree add -B <headRefName> worktrees/review-pr-<PR> origin/<headRefName>' (sandbox first, BypassSandbox: true fallback on Windows .git/worktrees permission denial). Write all review comment markdown exclusively to worktrees/review-pr-<PR>/.gh-review-body.md (gitignored), and ALWAYS remove worktrees/review-pr-<PR> via 'git worktree remove worktrees/review-pr-<PR> --force' on both success and failure paths. (4) Structured Review & 3-Tier Severity Merge Bar: read ${REPO_PATH}/AGENTS.md, relevant ${REPO_PATH}/docs/agents/*.md, linked plan ${REPO_PATH}/.agents/plans/issue-<ISSUE_NUM>-*.md, ${REPO_PATH}/.agents/skills/piv-review-pr/SKILL.md, and ${REPO_PATH}/.agents/skills/piv-fix-review-findings/SKILL.md — explicitly overriding interactive pauses, gh pr checkout, .claude/code-reviews/, gh issue create, and gh pr review for unattended mode. Inspect 'git -C worktrees/review-pr-<PR> diff origin/main...HEAD' and changed files inside worktrees/review-pr-<PR>. Classify every finding strictly into 3 tiers: Auto-Fix (100%, max 1 surgical fix pass committed as 'fix(review): <concise summary>') for verified Critical and High defects (with concrete reachable trigger/evidence, including failing required CI checks if in-scope) plus surgical, low-risk, in-scope Medium issues directly in changed files, adding or updating unit tests that mock external network/DNS/TLS/HTTP calls; Human Triage (PR comment only, NEVER gh issue create) for out-of-scope Medium items, untouched files, plan tradeoffs, or anything touching AGENTS.md Ask-first boundaries (new npm deps, DB migrations, scoring thresholds, public API schemas); Drop Low/Nits (style preferences, speculative refactors). (5) Post-Fix Diff Hygiene & 4 Validations: if edits were made in the fix pass (or to verify a clean head), inspect 'git -C worktrees/review-pr-<PR> diff' and REJECT any newly introduced @ts-ignore, @ts-expect-error, eslint-disable, deleted or skipped tests (.skip, it.skip, describe.skip), or prohibited edits to package.json, package-lock.json, .release-please-manifest.json, or CHANGELOG.md. Run all 4 validations targeting worktrees/review-pr-<PR> as separate commands: 'npx tsc -p worktrees/review-pr-<PR>/tsconfig.json --noEmit --incremental false' (BypassSandbox: false), 'npm --prefix worktrees/review-pr-<PR> run lint' (BypassSandbox: false), 'npm --prefix worktrees/review-pr-<PR> test' (BypassSandbox: false), and 'npm --prefix worktrees/review-pr-<PR> run build' (sandbox first, BypassSandbox: true fallback on Windows .next EPERM/hang). If the fix pass is clean and all 4 validations pass, run 'git -C worktrees/review-pr-<PR> add -A', 'git -C worktrees/review-pr-<PR> commit -m \"fix(review): <concise summary>\"', and push from workspace root (NO -C, NO --force): 'git push origin <headRefName>' (BypassSandbox: true). (6) Fail-Closed vs. Ready Promotion (GitHub Self-Review Rule): NEVER call gh pr review (--approve/--request-changes fails with HTTP 422 on self-authored PRs). Fail-Closed Path (if any Critical or unfixed High remains, diff hygiene failed, or any of the 4 validations failed): do NOT push broken edits, do NOT call gh pr ready, keep PR as Draft, write a structured review comment to worktrees/review-pr-<PR>/.gh-review-body.md containing '<!-- sidecar-review-v1: pr=<PR> head=<HEAD_SHA> status=blocked -->' plus blocking file:line findings and validation output, post via 'gh pr comment <PR> --body-file worktrees/review-pr-<PR>/.gh-review-body.md' (BypassSandbox: true), run 'gh issue edit <ISSUE_NUM> --add-label \"automation-failed\"' (BypassSandbox: true), and remove worktrees/review-pr-<PR> with --force. Pass / Promote Path (zero remaining Critical/High, diff hygiene clean, all 4 validations green): write a concise review summary to worktrees/review-pr-<PR>/.gh-review-body.md containing '<!-- sidecar-review-v1: pr=<PR> head=<HEAD_SHA> status=ready -->', fixes applied (with commit SHA if any), validation evidence, and Human Triage notes (or None), post via 'gh pr comment <PR> --body-file worktrees/review-pr-<PR>/.gh-review-body.md' (BypassSandbox: true), promote via 'gh pr ready <PR>' (BypassSandbox: true), and remove worktrees/review-pr-<PR> with --force."
+  ],
+  "description": "Every 50th minute of the hour (Europe/Vilnius), reviews the active automation Draft PR in an isolated worktree after required CI checks complete, applies at most one surgical fix pass for verified Critical/High/in-scope Medium issues, posts a structured review comment with idempotency marker, and promotes passing PRs via gh pr ready (or fails closed to Draft + automation-failed).",
+  "display_name": "gh-auto-PR-Review-And-Fix",
+  "agent_permissions": {
+    "workspace_uris": [
+      "file:///${REPO_PATH}"
+    ],
+    "access_grants": [
+      "read_file(${REPO_PATH})",
+      "write_file(${REPO_PATH}/worktrees)",
+      "command(gh pr list)",
+      "command(gh pr view)",
+      "command(gh pr diff)",
+      "command(gh pr checks)",
+      "command(regex:gh pr comment [0-9]+ --body-file (?:[^ ]*/)?worktrees/review-pr-[0-9]+/\\.gh-review-body\\.md)",
+      "command(regex:gh pr ready [0-9]+)",
+      "command(gh issue list)",
+      "command(gh issue view)",
+      "command(regex:gh issue edit [0-9]+ --add-label \"automation-failed\")",
+      "command(git fetch)",
+      "command(git worktree)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ status)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ diff)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ log)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ rev-parse)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ add -A)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ commit -m \"fix\\(review\\): [^\"$`]+\")",
+      "command(regex:git push origin (?:feat|fix)/issue-[0-9]+-[A-Za-z0-9._-]+)",
+      "command(regex:npx tsc -p worktrees/review-pr-[0-9]+/tsconfig\\.json --noEmit --incremental false)",
+      "command(regex:npm --prefix (?:[^ ]*/)?worktrees/review-pr-[0-9]+ test)",
+      "command(regex:npm --prefix (?:[^ ]*/)?worktrees/review-pr-[0-9]+ run lint)",
+      "command(regex:npm --prefix (?:[^ ]*/)?worktrees/review-pr-[0-9]+ run build)",
+      "mcp(context7_context7/resolve-library-id)",
+      "mcp(context7_context7/query-docs)"
+    ]
+  }
+}

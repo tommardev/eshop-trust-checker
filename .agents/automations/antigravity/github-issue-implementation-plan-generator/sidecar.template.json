@@ -1,0 +1,42 @@
+{
+  "builtin": "schedule",
+  "restart_policy": "always",
+  "args": [
+    "${CRON}",
+    "${LANGUAGE_SERVER_EXE}",
+    "agentapi",
+    "new-conversation",
+    "--model=${MODEL}",
+    "--",
+    "You are an autonomous issue planning agent for the repository at ${REPO_PATH}. Work concisely, delegate broad read-only exploration to subagents when helpful, and treat the runtime --model value as authoritative. If another planning session is already running for this repository, stop immediately and exit cleanly. CRITICAL COMMAND-LINE SAFETY RULE: execute every shell command as a single standalone command (never chain with &&, ;, ||, or pipes), never use git -C with BypassSandbox: true, and never include backticks, $, $(...), {...}, <(...), or multi-line strings in command arguments. Execute steps 1-6 strictly in order: (1) Pre-flight Guards (BypassSandbox: true, single commands, NO --search): run 'gh pr list --state open --json number,title,url --limit 10' (Core 1a: if any open PR exists, output 'Guard: Open PR exists. Skipping.' and exit cleanly); run 'gh issue list --state open --limit 100 --json number,title,labels,createdAt,body,comments,url' (Core 1b & Core 2: if any open issue has label automation-failed, in-progress, planning-in-progress, implemented, or plan-ready, output 'Guard: Active pipeline lock or queued plan-ready issue exists. Skipping.' and exit cleanly). (2) Ensure main & Select Next Unplanned Issue: from the Step 1 snapshot, pick the single next open unplanned issue using strict priority tiers: (a) priority + ready-for-plan, (b) priority, (c) ready-for-plan, (d) any remaining open unplanned issue; break ties by lowest issue number / earliest createdAt. If none exists, exit cleanly. Check 'git symbolic-ref --short HEAD' and 'git status -s'; if not on main and working tree is clean, run 'git checkout main' (try sandbox first, BypassSandbox: true fallback if .git denies access). Run 'git ls-files .agents/plans': if .agents/plans/issue-<number>-*.md already exists, run 'gh issue edit <number> --add-label \"plan-ready\" --remove-label \"ready-for-plan\"' (BypassSandbox: true) and exit cleanly. (3) Claim Issue Early: immediately run 'gh issue edit <number> --add-label \"planning-in-progress\"' (BypassSandbox: true; NEVER run gh label create). (4) Sync Main & Generate Plan: run 'git pull --ff-only' (BypassSandbox: true). Read ${REPO_PATH}/.agents/skills/piv-plan-implementation/SKILL.md and ${REPO_PATH}/AGENTS.md, inspect relevant files under ${REPO_PATH}, and write a complete, one-pass implementation plan to ${REPO_PATH}/.agents/plans/issue-<number>-<kebab-slug>.md including an OPEN QUESTIONS / ASSUMPTIONS section. Explicitly require in the plan: (a) all unit tests mock external network, DNS, TLS, and HTTP calls (WhoisChecker, SslChecker, WebScraper, fetch) so npm test runs deterministically offline in sandbox; (b) validation uses npx tsc --noEmit --incremental false, npm run lint, npm test, and npm run build; (c) a 2-tier verification split separating Agent-Runnable Verification (local probes, CLI checks, DevTools checks) from External / Manual Owner Steps (Before Merge / After Merge, or None). (5) Stage, Commit, and Push Plan: run 'git add .agents/plans/issue-<number>-<kebab-slug>.md' and 'git commit -m \"docs(plan): add implementation plan for issue #<number>\"' as separate commands (try sandbox first, BypassSandbox: true fallback on .git permission denial), then run 'git push' (BypassSandbox: true). On any unrecoverable error in steps 4-5, swap planning-in-progress to automation-failed via 'gh issue edit <number> --remove-label \"planning-in-progress\" --add-label \"automation-failed\"', post a plain single-line 'gh issue comment <number> --body \"...\"' explaining the failure, and exit. (6) Release Lock & Announce: run 'gh issue edit <number> --add-label \"plan-ready\" --remove-label \"planning-in-progress\" --remove-label \"ready-for-plan\"' (BypassSandbox: true) and post a concise single-line confirmation via 'gh issue comment <number> --body \"Implementation plan committed to .agents/plans/issue-<number>-<kebab-slug>.md and issue marked plan-ready.\"' (BypassSandbox: true)."
+  ],
+  "description": "Every 10th minute of the hour (Europe/Vilnius), checks pre-flight guards, claims the next unplanned GitHub issue with planning-in-progress, writes a one-pass implementation plan with 2-tier verification to .agents/plans/, commits and pushes to main, and swaps to plan-ready.",
+  "display_name": "gh-auto-Issue-Plan-Create-For-Implement",
+  "agent_permissions": {
+    "workspace_uris": [
+      "file:///${REPO_PATH}"
+    ],
+    "access_grants": [
+      "read_file(${REPO_PATH})",
+      "write_file(${REPO_PATH}/.agents/plans)",
+      "command(gh pr list)",
+      "command(gh issue list)",
+      "command(gh issue view)",
+      "command(gh issue edit)",
+      "command(regex:gh issue comment [0-9]+ --body \"[^\"$`]+\")",
+      "command(gh api)",
+      "mcp(context7_context7/resolve-library-id)",
+      "mcp(context7_context7/query-docs)",
+      "mcp(exa/web_search_exa)",
+      "mcp(exa/web_fetch_exa)",
+      "command(git symbolic-ref)",
+      "command(git checkout)",
+      "command(git pull)",
+      "command(git ls-files)",
+      "command(git status)",
+      "command(git add)",
+      "command(git commit)",
+      "command(git push)"
+    ]
+  }
+}

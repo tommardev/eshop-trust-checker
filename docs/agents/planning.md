@@ -45,3 +45,14 @@ Every planning issue must be self-contained so either a human, interactive agent
 - `repo:` **Branch naming:** `feat/issue-<N>-<slug>` or `fix/issue-<N>-<slug>`.
 - `repo:` **PR title & linking:** Use `<type>: <concise summary>` for PR titles **without** `(#<N>)` (GitHub squash-merge appends `(#<PR>)` automatically). Put `Closes #<N>` (or `Fixes #<N>`) in the PR/commit **body** so merging closes the issue and unblocks the single-PR pipeline.
 - `repo:` **Validation before PR:** `npx tsc --noEmit --incremental false`, `npm test`, `npm run lint`, and `npm run build` (see `docs/agents/stack.md`).
+- `repo:` **2-Tier Plan Verification Rule:** Every plan in `.agents/plans/issue-<N>-<slug>.md` must split verification into:
+  - **Agent-Runnable Verification** — local CLI checks, offline probes, and DevTools checks executed by the implementing agent.
+  - **External / Manual Owner Steps** — `Before Merge` / `After Merge` steps (or `None`), carried forward into the PR's `## Manual Owner Actions` section.
+- `repo:` **Standardized Evidence-First PR Body Contract:** All PRs (human and autonomous, aligned with `.github/PULL_REQUEST_TEMPLATE.md`) use these sections:
+  - `## Summary` — 1–3 concise bullets on what and why.
+  - `## Linked Issue` — `Closes #<N>`.
+  - `## What Changed` — grouped file/behavior bullets.
+  - `## Validation` — evidence-based: actual commands executed plus pass counts/results (**no** static `- [ ]` CI checkboxes).
+  - `## Reviewer Focus (Critical / High)` — conditional: up to 5 concrete `file:line` focus items, or `None`.
+  - `## Manual Owner Actions` — conditional: `Before Merge` and `After Merge` external steps carried over from the plan (including `pwsh -File .agents/automations/antigravity/sync-automations.ps1` whenever `.agents/automations/` changes), or `None`.
+  - `## Follow-Up Issues` — `None` or `#<N>`.
