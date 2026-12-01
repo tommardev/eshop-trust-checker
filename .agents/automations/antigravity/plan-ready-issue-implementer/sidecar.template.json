@@ -26,7 +26,7 @@
       "command(gh issue view)",
       "command(gh issue edit)",
       "command(regex:gh issue comment [0-9]+ --body \"[^\"$`]+\")",
-      "command(regex:gh issue comment [0-9]+ --body-file (?:[^ ]*/)?worktrees/issue-[0-9]+-[A-Za-z0-9._-]+/\\.gh-(fail|done)-body\\.md)",
+      "command(regex:gh issue comment [0-9]+ --body-file (?:\\S*/)?worktrees/issue-[0-9]+-[A-Za-z0-9._-]+/\\.gh-(fail|done)-body\\.md)",
       "mcp(context7_context7/resolve-library-id)",
       "mcp(context7_context7/query-docs)",
       "mcp(exa/web_search_exa)",
@@ -48,9 +48,9 @@
       "command(npm test)",
       "command(npm run lint)",
       "command(npm run build)",
-      "command(regex:npm --prefix (?:[^ ]*/)?worktrees/[^/ ]+ test)",
-      "command(regex:npm --prefix (?:[^ ]*/)?worktrees/[^/ ]+ run build)",
-      "command(regex:npm --prefix (?:[^ ]*/)?worktrees/[^/ ]+ run lint)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/[^/\\s]+ test)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/[^/\\s]+ run build)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/[^/\\s]+ run lint)",
       "command(npx tsc)"
     ]
   }

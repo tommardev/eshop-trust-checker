@@ -385,6 +385,23 @@ describe('harness-agnostic automation templates and PR contract', () => {
           `${relPath} must not grant wildcard "${wildcard}"`,
         );
       }
+
+      for (const grant of grants) {
+        if (!grant.startsWith('command(regex:') || !grant.endsWith(')')) {
+          continue;
+        }
+        const pattern = grant.slice('command(regex:'.length, -1);
+        assert.strictEqual(
+          /\[[^\]]* [^\]]*\]/.test(pattern),
+          false,
+          `${relPath} regex grant must not contain literal spaces inside character classes (use \\s / \\S): ${grant}`,
+        );
+        assert.strictEqual(
+          /"[^"]* [^"]*"/.test(pattern),
+          false,
+          `${relPath} regex grant must not contain literal spaces inside quoted tokens (use \\s): ${grant}`,
+        );
+      }
     }
   });
 
