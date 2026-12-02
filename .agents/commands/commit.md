@@ -42,39 +42,61 @@ Write an atomic commit message with a conventional commit tag:
 - `perf:` — Performance improvement
 - `style:` — Code style or formatting only (no logic change)
 
-**Pre-1.0 SemVer Impact (release-please):**
+**Pre-1.0 SemVer Impact (`release-please`):**
 - `feat:` / `fix:` → **PATCH** bump (`0.1.0` → `0.1.1`)
 - `chore:`, `docs:`, `ci:`, `test:`, `refactor:`, `perf:`, `style:` → **no version bump**
-- **Forbidden unless explicitly requested by a human:** `!` (e.g. `feat!:`), `BREAKING CHANGE:` footers (trigger a Pre-1.0 MINOR bump), and `Release-As:` footers (reserved for human-initiated wave milestones).
+- **Forbidden unless explicitly requested by a human (`ALLOW_RELEASE_DIRECTIVE=1`):** `!` (e.g. `feat!:`), `BREAKING CHANGE:` / `BREAKING-CHANGE:` footers (trigger a Pre-1.0 MINOR bump), and `Release-As:` footers (reserved for human-initiated wave milestones).
 - **Never manually bump** `"version"` in `package.json`, `package-lock.json`, `.release-please-manifest.json`, or hand-edit `CHANGELOG.md` in feature/fix commits.
 
-**Scope guidelines:**
-Use a concise domain or module scope (e.g., package or subsystem):
-```
-feat(auth): add OAuth2 provider support
-fix(api): handle timeout on external requests
-refactor(scoring): simplify calculation logic
-```
+**Header rules:**
+- Format: `<tag>(<scope>): <description>` (or `<tag>: <description>` without scope).
+- Scope (optional): lowercase kebab-case (`[a-z0-9-]+`), e.g., `auth`, `api`, `scoring`, `ci`, `plan`, `review`.
+- Description: **10–72 characters** (trimmed).
+- **No parenthesized issue/PR references in the subject line** (`(#123)`, `(Closes #48)`, `(Fixes #48)`, `(Resolves #48)`). Move issue references to the body or footer so GitHub squash-merge and `release-please` do not produce duplicate `(#N)` changelog links.
 
-**Commit message format:**
-```
+**Commit message format (enforced by `.githooks/commit-msg` -> `scripts/validate-commit-msg.mjs`):**
+```text
 tag(scope): concise description of what changed
 
-[Optional body explaining WHY this change was made,
-not just what changed. Include context that isn't
-obvious from the diff.]
+Required body explaining WHY this change was made and WHAT changed
+(minimum 30 non-whitespace characters; use concise bullets for
+multi-file diffs).
 
-[Optional: Fixes #123, Closes #456]
+Context:
+- Required bullet(s) whenever staged files touch AGENTS.md, docs/, or .agents/
+
+[Optional footer: Closes #123]
 ```
+
+**Benchmark example (`0bd9b96` style):**
+```text
+fix(ci): harden preview smoke triggers, commit status, and auth route
+
+Address PR #42 fresh-eyes review findings before merge:
+- Add Vercel-recommended repository_dispatch trigger alongside deployment_status.
+- Scope x-vercel-protection-bypass strictly to this project's Vercel hosts.
+
+Context:
+- Updated docs/PR_CHECKS_AND_PREVIEW_ROADMAP.md Iteration Log for Issue #15.
+```
+
+**How to run the commit (multi-line safe):**
+Write the full multi-line commit message to a gitignored file (`.gh-commit-body.md`, covered by `.gitignore`'s `.gh-*-body.md` rule) and commit using `-F`:
+```bash
+git commit -F .gh-commit-body.md
+```
+- **Never** use single-line `git commit -m "..."` with stripped newlines or title-only messages.
+- **Never** pass `--no-verify` to bypass `.githooks/commit-msg`.
 
 ### 4. Capture AI Context Changes
 
-If any AI context assets were modified in this commit, add a `Context:` section to the commit body:
+Whenever staged files touch `AGENTS.md`, `docs/`, or `.agents/` (including `.agents/automations/`, `.agents/plans/`, `.agents/commands/`, `.agents/rules/`, and `.agents/skills/`), you **MUST** include a standalone `Context:` heading line followed by at least one `- ...` bullet line:
 
-```
+```text
 feat(api): add retry logic for external requests
 
-Added exponential backoff when third-party HTTP requests fail.
+Add exponential backoff when third-party HTTP requests fail so transient
+network blips do not abort the full e-shop audit.
 
 Context:
 - Updated AGENTS.md with timeout conventions
@@ -83,10 +105,11 @@ Context:
 Fixes #42
 ```
 
+- **Standalone heading + bullets required:** Inline prose such as `Context: Updated AGENTS.md...` or empty bullets (`- `) are rejected by `.githooks/commit-msg` (`scripts/validate-commit-msg.mjs`).
+
 **What counts as AI context changes:**
-- `.agents/rules/` — on-demand conventions added, updated, or removed
-- `.agents/commands/` — slash commands created or modified
-- `.agents/skills/` or `docs/` — reference docs or skills added/updated
 - `AGENTS.md` — global rules changes
+- `docs/` — architecture, workflow, governance, or `docs/agents/` helper docs
+- `.agents/` — `.agents/automations/`, `.agents/plans/`, `.agents/commands/`, `.agents/rules/`, `.agents/skills/`
 
 **Why this matters:** Your git log is long-term memory. Future agents and sessions use `git log` to understand project history. If context changes aren't captured in commits, the AI layer's evolution becomes invisible — you lose the ability to trace WHY a rule exists or WHEN a command was added.

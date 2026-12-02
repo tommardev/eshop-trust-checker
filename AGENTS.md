@@ -28,6 +28,7 @@ Do not invent a second style guide. Do not average conflicting rules.
 - Lint: `npm run lint`
 - Typecheck: `npx tsc --noEmit --incremental false` (clean CI/validation check; `npx tsc --noEmit` locally)
 - Test: `npm test` (offline unit tests)
+- Install git hooks: `npm run hooks:install`
 - Restore agent skills: `npx skills experimental_install --yes`
 
 ## Tools
@@ -47,6 +48,8 @@ AI_CODING_LEARN.md                      Mandatory intros and tutorials
 .agents/
   automations/                          Harness-agnostic automation templates & local sync scripts
   plans/                                Per-issue implementation plans (issue-<N>-<slug>.md)
+.githooks/                              Local Git hooks (commit-msg)
+scripts/                                Zero-dependency repo governance scripts
 docs/
   ARCHITECTURE.md                       System architecture & data model spec
   PRD.md                                Product requirements & user journeys
@@ -94,8 +97,8 @@ src/
 
 ## Git / PRs
 
-- Commit message style: Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`).
-- Follow `.agents/commands/commit.md` for commits (include a `Context:` section whenever `AGENTS.md`, `docs/`, or `.agents/` assets change).
+- Commit message style: Conventional Commits (`feat:`, `fix:`, `refactor:`, `docs:`, `test:`, `chore:`, `ci:`, `perf:`, `style:`).
+- Follow `.agents/commands/commit.md` for commits (required non-empty WHY/WHAT body >=30 chars, standalone `Context:` with `- ...` bullets whenever `AGENTS.md`, `docs/`, or `.agents/` change, multi-line commits via `git commit -F .gh-commit-body.md`, enforced locally by `.githooks/commit-msg` -> `scripts/validate-commit-msg.mjs`).
 - Keep changes surgical and atomic.
 - Non-trivial features, refactors, bugs, and follow-up work go to GitHub Issues first (`gh issue create`); link PRs with `Closes #<N>`. Read `docs/agents/planning.md`.
 - **Pre-1.0 Versioning (`0.MINOR.PATCH`):** Managed by `release-please` (`release-please-config.json`, `.release-please-manifest.json`). `feat:`/`fix:` = patch bump; `chore:`/`docs:`/`ci:`/`test:`/`refactor:`/`perf:`/`style:` = no bump; forbid `!` and `BREAKING CHANGE:` unless explicitly instructed by a human; never manually edit version/changelog files.
