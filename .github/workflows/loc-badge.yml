@@ -136,10 +136,12 @@ jobs:
           git commit -m "chore(badges): update SLOC and agentic metrics for ${SHORT_SHA}"
 
           AUTH_HEADER=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)
+          printf '::add-mask::%s\n' "$AUTH_HEADER"
           GIT_CONFIG_COUNT=1 \
           GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" \
           GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH_HEADER}" \
           git push --force "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/badges
+          unset AUTH_HEADER
 
       - name: Summarize run
         if: always()

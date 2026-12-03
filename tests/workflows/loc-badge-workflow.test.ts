@@ -280,6 +280,10 @@ describe('.github/workflows/loc-badge.yml contract', () => {
       false,
       'publish step must never echo $GITHUB_TOKEN or $AUTH_HEADER values',
     );
+    assert.ok(
+      script.includes("::add-mask::") && script.includes('unset AUTH_HEADER'),
+      'publish step must mask derived AUTH_HEADER and unset it after push',
+    );
   });
 
   it('writes if: always() $GITHUB_STEP_SUMMARY via env: on both jobs and avoids ${{ in all run: blocks', () => {

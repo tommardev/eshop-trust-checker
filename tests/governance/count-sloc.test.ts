@@ -88,6 +88,34 @@ describe('count-sloc comment stripping and blank-line exclusion', () => {
     assert.strictEqual(stripped.includes('multi-line JSX comment'), false);
   });
 
+  it('handles JSX closing tags before slash attributes and apostrophes in JSX text without corrupting comments', () => {
+    const source = [
+      'export function Banner() {',
+      '  return (',
+      '    <div>',
+      '      <span>A</span><span className="bg-black/50">B</span> // trailing comment',
+      '      {/* comment after closing tag */}',
+      "      <p>User's trust score</p>",
+      '      {/* comment after apostrophe */}',
+      '      // full-line comment after apostrophe',
+      '    </div>',
+      '  );',
+      '}',
+    ].join('\n');
+
+    const result = countSloc(source, 'src/components/Banner.tsx');
+    // Lines 1, 2, 3, 4, 6, 9, 10, 11 are code (8 lines); lines 5, 7, 8 are comments only.
+    assert.strictEqual(result.totalLines, 11);
+    assert.strictEqual(result.sloc, 8);
+
+    const stripped = stripComments(source, 'src/components/Banner.tsx');
+    assert.ok(stripped.includes('className="bg-black/50"'));
+    assert.strictEqual(stripped.includes('trailing comment'), false);
+    assert.strictEqual(stripped.includes('comment after closing tag'), false);
+    assert.strictEqual(stripped.includes('comment after apostrophe'), false);
+    assert.strictEqual(stripped.includes('full-line comment after apostrophe'), false);
+  });
+
   it('preserves URLs and comment-like tokens inside strings, templates, and regex literals', () => {
     const source = [
       'const url1 = "https://example.com/a/*b*/";',
@@ -372,11 +400,17 @@ describe('count-sloc CLI subprocess and package.json contract', () => {
       const repoDir = path.join(tmpDir, 'repo');
       const outDir = path.join(tmpDir, 'badges');
       const summaryPath = path.join(tmpDir, 'summary.md');
+      const jsonOutPath = path.join(tmpDir, 'metrics-out.json');
 
       mkdirSync(path.join(repoDir, 'src', 'lib', '__tests__'), { recursive: true });
       mkdirSync(path.join(repoDir, '.github', 'workflows'), { recursive: true });
       mkdirSync(path.join(repoDir, '.agents', 'commands'), { recursive: true });
 
+      writeFileSync(
+        path.join(repoDir, '.git'),
+        'gitdir: ../main/.git/worktrees/demo\n',
+        'utf8',
+      );
       writeFileSync(
         path.join(repoDir, 'src', 'lib', 'app.ts'),
         '// app comment\nexport const x = 1;\nexport const y = 2;\n',
@@ -412,6 +446,8 @@ describe('count-sloc CLI subprocess and package.json contract', () => {
           outDir,
           '--markdown-summary',
           summaryPath,
+          '--json-out',
+          jsonOutPath,
           '--json',
         ],
         { encoding: 'utf8' },
@@ -422,14 +458,19 @@ describe('count-sloc CLI subprocess and package.json contract', () => {
       const parsedStdout = JSON.parse(okRun.stdout) as {
         schemaVersion: number;
         code: { sloc: number };
+        categories: { ciConfig: { files: number } };
         agenticLayer: { pinnedSkills: number; commands: number };
         excluded: { files: number };
       };
       assert.strictEqual(parsedStdout.schemaVersion, 1);
       assert.strictEqual(parsedStdout.code.sloc, 4);
+      assert.strictEqual(parsedStdout.categories.ciConfig.files, 1);
       assert.strictEqual(parsedStdout.agenticLayer.pinnedSkills, 2);
       assert.strictEqual(parsedStdout.agenticLayer.commands, 1);
       assert.strictEqual(parsedStdout.excluded.files, 3);
+
+      assert.strictEqual(existsSync(jsonOutPath), true);
+      assert.strictEqual(readFileSync(jsonOutPath, 'utf8'), okRun.stdout);
 
       assert.strictEqual(existsSync(path.join(outDir, 'metrics.json')), true);
       for (const filename of BADGE_FILENAMES) {

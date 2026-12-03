@@ -428,6 +428,9 @@ export function stripJsLikeComments(source, options = {}) {
           i += 2;
           continue;
         }
+        if (sc === '\n') {
+          break;
+        }
         out += sc;
         i += 1;
         if (sc === quote) {
@@ -542,6 +545,14 @@ export function stripJsLikeComments(source, options = {}) {
     // Increment / decrement operators cannot precede a regex literal.
     if ((ch === '+' || ch === '-') && text[i + 1] === ch) {
       out += ch + ch;
+      i += 2;
+      canStartRegex = false;
+      continue;
+    }
+
+    // JSX closing tags (`</tag>`, `</>`) must not trigger regex parsing on `/`.
+    if (allowJsx && ch === '<' && text[i + 1] === '/') {
+      out += '</';
       i += 2;
       canStartRegex = false;
       continue;
@@ -850,6 +861,10 @@ export function countAgenticLayer(input = {}) {
 function walkDirectory(rootDir, currentDir, acc) {
   const entries = readdirSync(currentDir, { withFileTypes: true });
   for (const entry of entries) {
+    if (entry.name === '.git') {
+      continue;
+    }
+
     const fullPath = path.join(currentDir, entry.name);
     const relPath = normalizeRelPath(path.relative(rootDir, fullPath));
 
