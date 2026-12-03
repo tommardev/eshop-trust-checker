@@ -1,8 +1,8 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { existsSync } from 'node:fs';
+
+import { readRepoJson, readRepoText, resolveRepoPath } from '../helpers/workflow-yaml.ts';
 
 interface RepositoryMetadata {
   type?: string;
@@ -19,8 +19,6 @@ interface PackageJsonMetadata {
   repository?: RepositoryMetadata;
 }
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-
 const GOVERNANCE_FILES = [
   'LICENSE',
   'COMMERCIAL_LICENSE.md',
@@ -31,18 +29,6 @@ const GOVERNANCE_FILES = [
 
 const RAW_EMAIL_PATTERN = /@[a-z0-9.-]+\.[a-z]{2,}/i;
 const PLACEHOLDER_PATTERN = /\[INSERT|<year>|<name of author>/i;
-
-function resolveRepoPath(relativePath: string): string {
-  return path.resolve(REPO_ROOT, relativePath);
-}
-
-function readRepoText(relativePath: string): string {
-  return readFileSync(resolveRepoPath(relativePath), 'utf8');
-}
-
-function readRepoJson<T>(relativePath: string): T {
-  return JSON.parse(readRepoText(relativePath)) as T;
-}
 
 describe('public repository governance and readiness', () => {
   it('root governance files exist', () => {

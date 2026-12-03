@@ -65,6 +65,10 @@ src/
   types/                                TypeScript interfaces & audit schemas
   app/                                  Next.js App Router (pages & API routes)
   components/                           React UI components & audit views
+tests/
+  helpers/                              Shared non-test helpers (e.g. workflow-yaml.ts)
+  workflows/                            GitHub Actions workflow contract tests
+  governance/                           Repo governance, hook, & automation contract tests
 ```
 
 **Seams** (where new work plugs in):
@@ -72,7 +76,7 @@ src/
 - **Audit data contracts:** Extend types in `src/types/audit.ts`.
 - **API endpoints:** Add Next.js App Router handlers in `src/app/api/<route>/route.ts`.
 - **UI Components:** Add reusable React components in `src/components/`.
-- **Tests:** Add unit tests as `*.test.ts` adjacent to code or in `src/__tests__/`.
+- **Tests:** Application unit tests co-located in `src/**/__tests__/*.test.ts` (or `*.spec.ts`); repo-level workflow & governance contract tests in `tests/workflows/` and `tests/governance/` using shared helpers in `tests/helpers/`.
 
 ## Conventions
 
@@ -91,7 +95,7 @@ src/
 
 ## Testing
 
-- Unit tests at seams only (`*.test.ts` or `*.spec.ts`).
+- Two seams, both offline (`*.test.ts` or `*.spec.ts`): application unit tests in `src/**/__tests__/` and repo-level workflow/governance contract tests in `tests/workflows/` and `tests/governance/` (backed by non-test helpers in `tests/helpers/`, e.g. `tests/helpers/workflow-yaml.ts`).
 - Verify domain normalization, company code Modulo 11 checksums, and audit scoring calculation.
 - Detailed testing instructions: Read `docs/agents/testing.md`.
 

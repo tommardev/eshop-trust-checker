@@ -1,0 +1,2 @@
+# Ensure POSIX Git hooks always check out with LF even under Windows core.autocrlf=true
+.githooks/* text eol=lf
