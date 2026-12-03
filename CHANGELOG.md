@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.6](https://github.com/tommardev/eshop-trust-checker/compare/v0.1.5...v0.1.6) (2026-12-03)
+
+
+### Miscellaneous Chores
+
+* trigger release 0.1.6 ([e7bf9d8](https://github.com/tommardev/eshop-trust-checker/commit/e7bf9d8723d7cdd8021a67f0862562841403997f))
+
 ## [0.1.5](https://github.com/tommardev/eshop-trust-checker/compare/v0.1.4...v0.1.5) (2026-11-27)
 
 
