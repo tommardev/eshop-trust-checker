@@ -11,6 +11,9 @@
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![GitHub Issues](https://img.shields.io/github/issues/tommardev/eshop-trust-checker)](https://github.com/tommardev/eshop-trust-checker/issues)
 [![Last Commit](https://img.shields.io/github/last-commit/tommardev/eshop-trust-checker)](https://github.com/tommardev/eshop-trust-checker/commits/main)
+[![Code SLOC](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tommardev/eshop-trust-checker/badges/loc.json)](#codebase--agentic-breakdown)
+[![AGENTS.md](https://img.shields.io/badge/AGENTS.md-AAIF%20standard-6366f1)](AGENTS.md)
+[![Agent Skills](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tommardev/eshop-trust-checker/badges/agent-skills.json)](skills-lock.json)
 
 > Automatinis el. parduotuvių ir svetainių patikimumo, saugumo bei teisinės atitikties tikrintuvas, besiremiantis oficialiais Lietuvos ir ES šaltiniais (VVTAT, Registrų Centras, Lietuvos Bankas, WHOIS/DOMREG).
 
@@ -87,6 +90,9 @@ npm run lint
 
 # Paleisti TypeScript tipo patikrą (švariai CI patikrai: npx tsc --noEmit --incremental false)
 npx tsc --noEmit
+
+# Patikrinti SLOC ir agentinio sluoksnio metrikas
+npm run loc
 ```
 
 ---
@@ -102,6 +108,16 @@ Naujas komandos narys ar nauja darbo vieta: atkurti agentų įrankius paleidus:
 npx skills experimental_install --yes
 ```
 (Jokiu būdu nepergeneruokite `AGENTS.md` ar komandos taisyklių).
+
+### Codebase & Agentic Breakdown
+
+[![App Code](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tommardev/eshop-trust-checker/badges/loc-app.json)](src/)
+[![Tests](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tommardev/eshop-trust-checker/badges/loc-tests.json)](tests/)
+[![CI & Config](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tommardev/eshop-trust-checker/badges/loc-ci-config.json)](.github/workflows/)
+[![Docs & Agent Rules](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tommardev/eshop-trust-checker/badges/loc-docs-agents.json)](AGENTS.md)
+[![Agentic Layer](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/tommardev/eshop-trust-checker/badges/agentic-layer.json)](skills-lock.json)
+
+Auto-updated on every merge to `main` via [`scripts/count-sloc.mjs`](scripts/count-sloc.mjs) (`npm run loc`) and the single-commit orphan `badges` branch (zero bot commits to `main`). Generated/vendor files (`package-lock.json`, `skills-lock.json`, `LICENSE`) are explicitly excluded from SLOC.
 
 ---
 

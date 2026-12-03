@@ -1,0 +1,170 @@
+# Zero-dependency SLOC and agentic-layer metrics workflow (Issue #49).
+# - On pull_request to main: runs strictly read-only (contents: read) and prints
+#   the full breakdown table to $GITHUB_STEP_SUMMARY without touching badges.
+# - On push to main or workflow_dispatch: generates metrics.json + Shields.io
+#   Endpoint v1 JSON files and force-pushes a fresh single-commit orphan badges
+#   branch (HEAD:refs/heads/badges) without committing to main.
+name: LOC & Agentic Metrics
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  metrics-pr:
+    name: Metrics Preview (PR)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Compute SLOC and agentic metrics
+        id: metrics
+        run: node scripts/count-sloc.mjs --markdown-summary "$RUNNER_TEMP/metrics-summary.md" --json-out "$RUNNER_TEMP/metrics.json"
+
+      - name: Summarize run
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          NODE_VERSION: ${{ steps.setup-node.outputs.node-version }}
+          METRICS_OUTCOME: ${{ steps.metrics.outcome }}
+          SUMMARY_FILE: ${{ runner.temp }}/metrics-summary.md
+        run: |
+          {
+            echo "### LOC & Agentic Metrics Summary (PR Preview)"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Trigger | \`${EVENT_NAME}\` |"
+            echo "| Mode | read-only PR preview — badges branch not modified |"
+            echo "| Node.js | \`${NODE_VERSION:-n/a}\` |"
+            echo "| Metrics computation | \`${METRICS_OUTCOME:-skipped}\` |"
+            if [ -f "$SUMMARY_FILE" ]; then
+              echo ""
+              cat "$SUMMARY_FILE"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  publish-badges:
+    name: Publish Metrics Badges
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Generate metrics and badge JSONs
+        id: metrics
+        run: node scripts/count-sloc.mjs --write-badges "$RUNNER_TEMP/badges" --markdown-summary "$RUNNER_TEMP/metrics-summary.md"
+
+      - name: Publish single-commit orphan badges branch
+        id: publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          GITHUB_SERVER_URL: ${{ github.server_url }}
+          GITHUB_SHA: ${{ github.sha }}
+          BADGES_DIR: ${{ runner.temp }}/badges
+        run: |
+          set -euo pipefail
+
+          if [[ ! "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$ ]]; then
+            echo "Invalid GITHUB_REPOSITORY format" >&2
+            exit 1
+          fi
+
+          if [[ ! "$GITHUB_SERVER_URL" =~ ^https://[A-Za-z0-9.:-]+$ ]]; then
+            echo "Invalid GITHUB_SERVER_URL format" >&2
+            exit 1
+          fi
+
+          if [ -z "$GITHUB_TOKEN" ]; then
+            echo "Missing GITHUB_TOKEN" >&2
+            exit 1
+          fi
+
+          if [ ! -d "$BADGES_DIR" ] || [ ! -f "$BADGES_DIR/metrics.json" ] || [ ! -f "$BADGES_DIR/loc.json" ]; then
+            echo "Missing generated badge artifacts in BADGES_DIR" >&2
+            exit 1
+          fi
+
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          if [ -z "$SHORT_SHA" ]; then
+            SHORT_SHA="manual"
+          fi
+
+          cd "$BADGES_DIR"
+          rm -rf .git
+          git init --initial-branch=badges
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -- *.json
+          git commit -m "chore(badges): update SLOC and agentic metrics for ${SHORT_SHA}"
+
+          AUTH_HEADER=$(printf 'x-access-token:%s' "$GITHUB_TOKEN" | base64 -w 0)
+          GIT_CONFIG_COUNT=1 \
+          GIT_CONFIG_KEY_0="http.${GITHUB_SERVER_URL}/.extraheader" \
+          GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${AUTH_HEADER}" \
+          git push --force "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}.git" HEAD:refs/heads/badges
+
+      - name: Summarize run
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          NODE_VERSION: ${{ steps.setup-node.outputs.node-version }}
+          METRICS_OUTCOME: ${{ steps.metrics.outcome }}
+          PUBLISH_OUTCOME: ${{ steps.publish.outcome }}
+          SUMMARY_FILE: ${{ runner.temp }}/metrics-summary.md
+          GITHUB_SHA: ${{ github.sha }}
+        run: |
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          {
+            echo "### LOC & Agentic Metrics Summary (Publish Badges)"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Trigger | \`${EVENT_NAME}\` |"
+            echo "| Mode | publish single-commit orphan badges branch |"
+            echo "| Source commit | \`${SHORT_SHA:-n/a}\` |"
+            echo "| Node.js | \`${NODE_VERSION:-n/a}\` |"
+            echo "| Metrics generation | \`${METRICS_OUTCOME:-skipped}\` |"
+            echo "| Orphan badges push | \`${PUBLISH_OUTCOME:-skipped}\` |"
+            if [ -f "$SUMMARY_FILE" ]; then
+              echo ""
+              cat "$SUMMARY_FILE"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"

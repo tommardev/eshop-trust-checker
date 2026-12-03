@@ -18,6 +18,7 @@
     "start": "next start",
     "lint": "eslint --ext .ts,.tsx src tests",
     "test": "node --test \"src/**/*.test.ts\" \"src/**/*.spec.ts\" \"tests/**/*.test.ts\" \"tests/**/*.spec.ts\"",
+    "loc": "node scripts/count-sloc.mjs",
     "hooks:install": "git config core.hooksPath .githooks",
     "prepare": "node -e \"const fs=require('node:fs'),cp=require('node:child_process');if(process.env.CI==='true'||process.env.CI==='1'||!fs.existsSync('.git'))process.exit(0);cp.execFileSync('git',['config','core.hooksPath','.githooks'],{stdio:'inherit'});\""
   },
