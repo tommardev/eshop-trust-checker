@@ -83,6 +83,12 @@ All 7 labels are pre-created in the GitHub repository. **Automations must never 
 
 ## 4. Automation Specifications
 
+### Shared Preamble & Subagent Delegation Rules
+All three sidecar templates share the same `Preamble & Operating Rules` contract:
+- **Orchestrator-First & Context Hygiene**: Keep the main thread lean for guards, coordination, validation, and git/PR actions. Default to delegating multi-file exploration (`>3` files), parallel research, phase implementation, and deep diff review via `invoke_subagent`; skip subagents for single CLI checks or 1–2 targeted file reads.
+- **Subagent Routing & Bounded Handoffs**: Pass explicit scope, target paths/worktree, and a concise bullet-only return format (findings/changes, `file:line` refs, risks; zero filler). Route read-only discovery to `TypeName: "research"` (`Model: "flash"` or `"flash_lite"`) and edits / deep analysis to `TypeName: "self"` (`Model: "inherit"` or `"pro"` for high-complexity reasoning/review). Treat the runtime `--model` flag as authoritative and report only observable `Role`, `TypeName`, and requested `Model` tier (never inspect external logs or invent a model ID).
+- **Output Style**: Concise, clear, plain sentences with `References` (`file:line` or URLs) and `Navigation Steps` when helpful.
+
 ### Sidecar 1: `gh-auto-Issue-Plan-Create-For-Implement`
 - **Sidecar ID / Folder**: `github-issue-implementation-plan-generator` (`display_name`: `gh-auto-Issue-Plan-Create-For-Implement`)
 - **Git Template**: `.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json`
@@ -105,7 +111,7 @@ All 7 labels are pre-created in the GitHub repository. **Automations must never 
      - Immediately run `gh issue edit <number> --add-label "planning-in-progress"` before reading skills or inspecting the codebase.
   4. **Generate Plan**:
      - Read `.agents/skills/piv-plan-implementation/SKILL.md` and `AGENTS.md`.
-     - Inspect codebase structure and write `.agents/plans/issue-<number>-<slug>.md` with:
+     - Use 1–2 parallel `invoke_subagent` calls (`TypeName: "research"`, `Model: "flash"`) to inspect affected modules, existing tests, and relevant `docs/agents/*.md` files, then synthesize and write `.agents/plans/issue-<number>-<slug>.md` in the main thread with:
        - Offline unit-test mocking requirements (`WhoisChecker`, `SslChecker`, `WebScraper`, `fetch`),
        - Full validation commands (`npx tsc --noEmit --incremental false`, `npm run lint`, `npm test`, `npm run build`),
        - **2-Tier Verification Split**: separate `Agent-Runnable Verification` (local CLI checks, offline probes, DevTools checks) from `External / Manual Owner Steps` (`Before Merge` / `After Merge`, or `None`); if the plan touches `.agents/automations/**`, explicitly list `pwsh -File .agents/automations/antigravity/sync-automations.ps1` under `After Merge`.
@@ -141,7 +147,7 @@ All 7 labels are pre-created in the GitHub repository. **Automations must never 
      - Run `git worktree prune` and `git worktree add -B <branch> worktrees/issue-<NUMBER>-<slug> main` (try `BypassSandbox: false` first; on Windows sandbox `Permission denied` on `.git/worktrees`, retry with `BypassSandbox: true` using the same `toolSummary`).
   5. **Sequential Phase Subagents (No `piv-review-changes`)**:
      - For each Phase 1..N:
-       - Launch dedicated subagent via `invoke_subagent` (`TypeName: "self"`, `Model: "inherit"`, `Workspace: "inherit"`, `Role: "Phase K Implementation Agent"`) targeting `worktrees/issue-<NUMBER>-<slug>`.
+       - Launch dedicated subagent via `invoke_subagent` (`TypeName: "self"`, `Model: "inherit"`, `Workspace: "inherit"`, `Role: "Phase K Implementation Agent"`) targeting `worktrees/issue-<NUMBER>-<slug>`, instructing it to return only a compact bullet summary (files changed, key decisions, test notes) and using `TypeName: "research"` (`Model: "flash"`) for large read-only lookups.
        - Mock external network/DNS/TLS/HTTP calls (`WhoisChecker`, `SslChecker`, `WebScraper`, `fetch`) in unit tests so tests pass offline.
        - Run validation from workspace root WITHOUT `cd` or chaining: `npx tsc -p worktrees/issue-<NUMBER>-<slug>/tsconfig.json --noEmit --incremental false` (`BypassSandbox: false`), `npm --prefix worktrees/issue-<NUMBER>-<slug> run lint` (`BypassSandbox: false`), and `npm --prefix worktrees/issue-<NUMBER>-<slug> test` (`BypassSandbox: false`); on the final phase also run `npm --prefix worktrees/issue-<NUMBER>-<slug> run build` (try `BypassSandbox: false` first; if the build stalls for `>45s` or hits Windows `.next` `EPERM`/hang, cancel and retry with `BypassSandbox: true` using the same `toolSummary`). Wait for completion before Phase K+1.
        - **Do NOT run `piv-review-changes`** inside Sidecar 2; independent automated review is performed by Sidecar 3 on the Draft PR.
@@ -190,7 +196,7 @@ All 7 labels are pre-created in the GitHub repository. **Automations must never 
      - Always remove `worktrees/review-pr-<PR>` via `git worktree remove --force worktrees/review-pr-<PR>` on **both** success and failure paths.
   4. **Structured Review & 3-Tier Severity Merge Bar (`piv-review-pr` + `piv-fix-review-findings` adapted for unattended mode)**:
      - Read `AGENTS.md`, relevant `docs/agents/*.md`, linked `.agents/plans/issue-<ISSUE_NUM>-*.md`, `.agents/skills/piv-review-pr/SKILL.md`, and `.agents/skills/piv-fix-review-findings/SKILL.md` — explicitly overriding interactive prompts, `gh pr checkout`, `.claude/code-reviews/`, `gh issue create`, and `gh pr review`.
-     - Inspect the diff via `gh pr diff <PR>` (`BypassSandbox: true`) and/or `git -C worktrees/review-pr-<PR> diff origin/main...HEAD` (`BypassSandbox: false`) and changed files inside `worktrees/review-pr-<PR>`.
+     - Capture the diff via `gh pr diff <PR>` (`BypassSandbox: true`) and/or `git -C worktrees/review-pr-<PR> diff origin/main...HEAD` (`BypassSandbox: false`), then delegate the read-only diff and changed-file audit inside `worktrees/review-pr-<PR>` to a clean-context subagent via `invoke_subagent` (`TypeName: "research"`, `Model: "inherit"`, `Role: "Fresh-Eyes PR Reviewer"`) returning severity-ranked `file:line` findings before applying any single surgical fix pass in the worktree.
      - Classify every finding into three tiers:
        - **Auto-Fix (100%, max 1 fix pass committed as `fix(review): <concise summary>`):** Verified **Critical** and **High** defects (with concrete reachable trigger/evidence, including in-scope failing required CI checks) plus surgical, low-risk, in-scope **Medium** issues directly in changed files. Add or update unit tests (strictly mocking external network/DNS/TLS/HTTP calls) proving each fix.
        - **Human Triage (PR comment only — NEVER `gh issue create`):** Out-of-scope Medium items, untouched files, informational `smoke` failures outside the PR diff, plan tradeoffs, or anything touching `AGENTS.md` `"Ask first"` boundaries (new npm dependencies, database migrations, scoring thresholds, public API schemas).
