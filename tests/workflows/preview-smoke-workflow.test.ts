@@ -4,12 +4,19 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
-
-interface RunBlock {
-  lineNumber: number;
-  content: string;
-}
+import {
+  SHA_PINNED_USES_REGEX,
+  extractEmbeddedNodeScript,
+  extractIndentedBlock,
+  extractJobs,
+  extractJobSteps,
+  extractRunBlocks,
+  extractUsesLines,
+  isBlankOrComment,
+  readRepoText,
+  resolveRepoPath,
+  splitLines,
+} from '../helpers/workflow-yaml.ts';
 
 type MockFetchStep =
   | {
@@ -42,301 +49,11 @@ interface ProbeExecutionResult {
   unexpectedCallError: string | null;
 }
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
 const WORKFLOW_RELATIVE_PATH = '.github/workflows/preview-smoke.yml';
-const WORKFLOW_PATH = path.resolve(REPO_ROOT, WORKFLOW_RELATIVE_PATH);
-
-const SHA_PINNED_USES_REGEX =
-  /^uses:\s+[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[0-9a-f]{40}\s+#\s+v\d+\.\d+\.\d+$/;
-const BLOCK_SCALAR_VALUE_REGEX =
-  /^(\s*)(?:-\s+)?[a-zA-Z0-9_-]+:\s*[|>](?:[+-]\d*|\d+[+-]?)?\s*(?:#.*)?$/;
-const BLOCK_SCALAR_RUN_REGEX = /^(\s*)(?:-\s+)?run:\s*[|>](?:[+-]\d*|\d+[+-]?)?\s*(?:#.*)?$/;
+const WORKFLOW_PATH = resolveRepoPath(WORKFLOW_RELATIVE_PATH);
 
 function readWorkflowText(): string {
-  return readFileSync(WORKFLOW_PATH, 'utf8');
-}
-
-function splitLines(text: string): string[] {
-  return text.split(/\r?\n/);
-}
-
-function leadingSpaces(line: string): number {
-  const match = /^ */.exec(line);
-  return match ? match[0].length : 0;
-}
-
-function isBlankOrComment(line: string): boolean {
-  const trimmed = line.trim();
-  return trimmed === '' || trimmed.startsWith('#');
-}
-
-function extractIndentedBlock(lines: string[], indent: number, key: string): string[] {
-  const indentPrefix = ' '.repeat(indent);
-  const blockScalarHeaderPattern = new RegExp(
-    `^${indentPrefix}${key}:\\s*[|>](?:[+-]\\d*|\\d+[+-]?)?\\s*(?:#.*)?$`,
-  );
-  const headerPattern = new RegExp(`^${indentPrefix}${key}:(?:\\s*(?:#.*)?)?$`);
-  const inlinePattern = new RegExp(`^${indentPrefix}${key}:\\s+(.+)$`);
-  const block: string[] = [];
-  let capturing = false;
-  let blockScalarIndent: number | null = null;
-
-  for (const line of lines) {
-    if (!capturing) {
-      if (blockScalarHeaderPattern.test(line)) {
-        capturing = true;
-        blockScalarIndent = indent;
-        block.push(line);
-      } else if (headerPattern.test(line)) {
-        capturing = true;
-        block.push(line);
-      } else if (inlinePattern.test(line)) {
-        block.push(line);
-        break;
-      }
-      continue;
-    }
-
-    const trimmed = line.trim();
-    if (blockScalarIndent !== null) {
-      if (trimmed !== '' && leadingSpaces(line) <= blockScalarIndent) {
-        blockScalarIndent = null;
-      } else {
-        block.push(line);
-        continue;
-      }
-    }
-
-    if (trimmed !== '' && !trimmed.startsWith('#') && leadingSpaces(line) <= indent) {
-      break;
-    }
-
-    const blockScalarMatch = BLOCK_SCALAR_VALUE_REGEX.exec(line);
-    if (blockScalarMatch) {
-      blockScalarIndent = blockScalarMatch[1].length;
-    }
-
-    block.push(line);
-  }
-
-  return block;
-}
-
-function extractJobs(lines: string[]): Map<string, string[]> {
-  const jobsBlock = extractIndentedBlock(lines, 0, 'jobs');
-  const jobs = new Map<string, string[]>();
-  let currentJobId: string | null = null;
-  let currentJobLines: string[] = [];
-  let blockScalarIndent: number | null = null;
-
-  for (const line of jobsBlock.slice(1)) {
-    const trimmed = line.trim();
-    if (blockScalarIndent !== null) {
-      if (trimmed !== '' && leadingSpaces(line) <= blockScalarIndent) {
-        blockScalarIndent = null;
-      } else {
-        if (currentJobId !== null) {
-          currentJobLines.push(line);
-        }
-        continue;
-      }
-    }
-
-    const jobMatch = /^  ([a-zA-Z0-9_-]+):(?:\s*(?:#.*)?)?$/.exec(line);
-    if (jobMatch) {
-      if (currentJobId !== null) {
-        jobs.set(currentJobId, currentJobLines);
-      }
-      currentJobId = jobMatch[1];
-      currentJobLines = [line];
-      continue;
-    }
-
-    const blockScalarMatch = BLOCK_SCALAR_VALUE_REGEX.exec(line);
-    if (blockScalarMatch) {
-      blockScalarIndent = blockScalarMatch[1].length;
-    }
-
-    if (currentJobId !== null) {
-      currentJobLines.push(line);
-    }
-  }
-
-  if (currentJobId !== null) {
-    jobs.set(currentJobId, currentJobLines);
-  }
-
-  return jobs;
-}
-
-function extractJobSteps(jobLines: string[]): string[][] {
-  const stepsBlock = extractIndentedBlock(jobLines, 4, 'steps');
-  const steps: string[][] = [];
-  let currentStep: string[] | null = null;
-  let blockScalarIndent: number | null = null;
-
-  for (const line of stepsBlock.slice(1)) {
-    const trimmed = line.trim();
-    if (blockScalarIndent !== null) {
-      if (trimmed !== '' && leadingSpaces(line) <= blockScalarIndent) {
-        blockScalarIndent = null;
-      } else {
-        if (currentStep !== null) {
-          currentStep.push(line);
-        }
-        continue;
-      }
-    }
-
-    if (/^      -\s+/.test(line)) {
-      if (currentStep !== null) {
-        steps.push(currentStep);
-      }
-      currentStep = [line];
-      continue;
-    }
-
-    const blockScalarMatch = BLOCK_SCALAR_VALUE_REGEX.exec(line);
-    if (blockScalarMatch) {
-      blockScalarIndent = blockScalarMatch[1].length;
-    }
-
-    if (currentStep !== null) {
-      currentStep.push(line);
-    }
-  }
-
-  if (currentStep !== null) {
-    steps.push(currentStep);
-  }
-
-  return steps;
-}
-
-function extractUsesLines(lines: string[]): string[] {
-  const usesLines: string[] = [];
-  let blockScalarIndent: number | null = null;
-
-  for (const line of lines) {
-    const trimmed = line.trim();
-    if (blockScalarIndent !== null) {
-      if (trimmed !== '' && leadingSpaces(line) <= blockScalarIndent) {
-        blockScalarIndent = null;
-      } else {
-        continue;
-      }
-    }
-
-    if (isBlankOrComment(line)) {
-      continue;
-    }
-
-    const blockScalarMatch = BLOCK_SCALAR_VALUE_REGEX.exec(line);
-    if (blockScalarMatch) {
-      blockScalarIndent = blockScalarMatch[1].length;
-      continue;
-    }
-
-    if (/^\s*(?:-\s+)?uses:/.test(line)) {
-      usesLines.push(trimmed.replace(/^-\s+/, ''));
-    }
-  }
-
-  return usesLines;
-}
-
-function extractRunBlocks(lines: string[]): RunBlock[] {
-  const blocks: RunBlock[] = [];
-  let i = 0;
-
-  while (i < lines.length) {
-    const line = lines[i];
-
-    if (isBlankOrComment(line)) {
-      i += 1;
-      continue;
-    }
-
-    const blockScalarMatch = BLOCK_SCALAR_RUN_REGEX.exec(line);
-    if (blockScalarMatch) {
-      const runIndent = blockScalarMatch[1].length;
-      const startLine = i + 1;
-      const bodyLines: string[] = [];
-      i += 1;
-
-      while (i < lines.length) {
-        const bodyLine = lines[i];
-        if (bodyLine.trim() === '') {
-          bodyLines.push(bodyLine);
-          i += 1;
-          continue;
-        }
-        if (leadingSpaces(bodyLine) <= runIndent) {
-          break;
-        }
-        bodyLines.push(bodyLine);
-        i += 1;
-      }
-
-      blocks.push({
-        lineNumber: startLine,
-        content: bodyLines.join('\n'),
-      });
-      continue;
-    }
-
-    const singleLineMatch = /^\s*(?:-\s+)?run:\s*(.+)$/.exec(line);
-    if (singleLineMatch) {
-      blocks.push({
-        lineNumber: i + 1,
-        content: singleLineMatch[1],
-      });
-    }
-
-    i += 1;
-  }
-
-  return blocks;
-}
-
-function extractEmbeddedNodeScript(workflowText: string, stepId: string): string {
-  const lines = splitLines(workflowText);
-  const jobs = extractJobs(lines);
-  const smokeJob = jobs.get('smoke');
-  assert.ok(smokeJob, 'Expected smoke job to exist');
-
-  const steps = extractJobSteps(smokeJob);
-  const idPattern = new RegExp(`^\\s+id:\\s*${stepId}\\s*$`);
-  const targetStep = steps.find((step) => step.some((line) => idPattern.test(line)));
-  assert.ok(targetStep, `Expected ${stepId} step to exist`);
-
-  const runBlocks = extractRunBlocks(targetStep);
-  assert.strictEqual(runBlocks.length, 1, `Expected ${stepId} step to have 1 run: block`);
-
-  const runLines = splitLines(runBlocks[0].content);
-  const startIdx = runLines.findIndex((line) =>
-    /^\s*node(?:\s+--input-type=module)?\s+<<\s*'EOF'\s*$/.test(line),
-  );
-  assert.notStrictEqual(
-    startIdx,
-    -1,
-    `Expected node [--input-type=module] <<'EOF' in ${stepId} run block`,
-  );
-
-  const endIdx = runLines.findIndex(
-    (line, index) => index > startIdx && /^\s*EOF\s*$/.test(line),
-  );
-  assert.notStrictEqual(endIdx, -1, `Expected closing EOF in ${stepId} run block`);
-
-  const rawBodyLines = runLines.slice(startIdx + 1, endIdx);
-  const nonEmptyIndents = rawBodyLines
-    .filter((line) => line.trim() !== '')
-    .map((line) => leadingSpaces(line));
-  const commonIndent = nonEmptyIndents.length > 0 ? Math.min(...nonEmptyIndents) : 0;
-
-  return rawBodyLines
-    .map((line) => (line.length >= commonIndent ? line.slice(commonIndent) : line))
-    .join('\n');
+  return readRepoText(WORKFLOW_RELATIVE_PATH);
 }
 
 function parseGithubOutputs(rawText: string): Record<string, string> {
@@ -743,7 +460,7 @@ describe('Suite A: .github/workflows/preview-smoke.yml YAML & hardening contract
 });
 
 describe('Suite B: Embedded smoke-probe script offline execution (mocked fetch)', () => {
-  const scriptSource = extractEmbeddedNodeScript(readWorkflowText(), 'smoke-probe');
+  const scriptSource = extractEmbeddedNodeScript(readWorkflowText(), 'smoke', 'smoke-probe');
 
   it('rejects disallowed, spoofed, non-HTTPS, userinfo, custom-port, and empty TARGET_URLs before any fetch', () => {
     const rejectedTargets: Array<string | undefined> = [
@@ -1142,7 +859,7 @@ describe('Suite B: Embedded smoke-probe script offline execution (mocked fetch)'
 });
 
 describe('Suite C: Embedded commit-status script offline execution (mocked fetch)', () => {
-  const scriptSource = extractEmbeddedNodeScript(readWorkflowText(), 'commit-status');
+  const scriptSource = extractEmbeddedNodeScript(readWorkflowText(), 'smoke', 'commit-status');
   const validSha = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2';
   const validRepo = 'tommardev/eshop-trust-checker';
   const validRunUrl = 'https://github.com/tommardev/eshop-trust-checker/actions/runs/123456';

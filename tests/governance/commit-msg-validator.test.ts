@@ -4,7 +4,6 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import {
   formatValidationErrors,
@@ -13,16 +12,16 @@ import {
   requiresContextSection,
   stripGitCommentsAndDiff,
   validateCommitMessage,
-} from '../../../scripts/validate-commit-msg.mjs';
+} from '../../scripts/validate-commit-msg.mjs';
+import { REPO_ROOT, resolveRepoPath } from '../helpers/workflow-yaml.ts';
 
 interface PackageJsonScripts {
   scripts?: Record<string, string>;
 }
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const VALIDATOR_PATH = path.resolve(REPO_ROOT, 'scripts', 'validate-commit-msg.mjs');
-const HOOK_PATH = path.resolve(REPO_ROOT, '.githooks', 'commit-msg');
-const PACKAGE_JSON_PATH = path.resolve(REPO_ROOT, 'package.json');
+const VALIDATOR_PATH = resolveRepoPath('scripts/validate-commit-msg.mjs');
+const HOOK_PATH = resolveRepoPath('.githooks/commit-msg');
+const PACKAGE_JSON_PATH = resolveRepoPath('package.json');
 
 const VALID_BODY =
   'Explain why this change is needed and what behavior is updated across the module.';
@@ -518,7 +517,7 @@ describe('.githooks/commit-msg and package.json hook contracts', () => {
 
 describe('Layer 1 commit rule docs alignment', () => {
   const readNormalized = (relPath: string): string =>
-    readFileSync(path.resolve(REPO_ROOT, relPath), 'utf8').replace(/\r\n/g, '\n');
+    readFileSync(resolveRepoPath(relPath), 'utf8').replace(/\r\n/g, '\n');
 
   it('.agents/commands/commit.md mandates required body, bulleted Context, and git commit -F', () => {
     const content = readNormalized('.agents/commands/commit.md');
@@ -569,7 +568,7 @@ describe('Layer 1 commit rule docs alignment', () => {
   });
 
   it('.claude/references/conventions.md provides ## commit deferring to .agents/commands/commit.md', () => {
-    const convPath = path.resolve(REPO_ROOT, '.claude', 'references', 'conventions.md');
+    const convPath = resolveRepoPath('.claude/references/conventions.md');
     assert.strictEqual(existsSync(convPath), true, 'Expected .claude/references/conventions.md to exist');
 
     const content = readNormalized('.claude/references/conventions.md');

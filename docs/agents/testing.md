@@ -8,7 +8,10 @@ Unit test conventions (`repo:`) win. Golden defaults (`golden:`) guide coverage 
 
 ## Test Layout
 
-- File naming: `*.test.ts` or `*.spec.ts` placed adjacent to source files or in `src/__tests__/`.
+- **Application unit tests:** `*.test.ts` or `*.spec.ts` co-located in `src/**/__tests__/` (or adjacent to source files in `src/`).
+- **Repo-level contract tests:** Workflow contract tests in `tests/workflows/*.test.ts` and governance/tooling contract tests in `tests/governance/*.test.ts`.
+- **Shared test helpers:** Place shared helpers in `tests/helpers/` (e.g. `tests/helpers/workflow-yaml.ts`). Helper filenames must **not** match `*.test.ts` or `*.spec.ts` so `node --test` does not execute them as test files.
+- **Native `node --test` imports under `tests/`:** Relative imports inside `tests/` must include explicit `.ts` or `.mjs` extensions (for example `../helpers/workflow-yaml.ts`, `../../scripts/validate-commit-msg.mjs`); do not use `@/*` tsconfig path aliases.
 - Fixture files: `*.data.ts` or static JSON in `src/data/` (e.g. `src/data/vvtat-blocked-cache.json`).
 - Mock files: `*.mock.ts` for network boundary mocks (WHOIS/RDAP, HTTP responses).
 
@@ -29,9 +32,9 @@ Unit test conventions (`repo:`) win. Golden defaults (`golden:`) guide coverage 
 
 ## Commands
 
-- Run unit tests: `npm test` (runs `node --test` offline across `src/**/*.test.ts` and `src/**/*.spec.ts` on Node.js >=22.18.0)
+- Run unit & contract tests: `npm test` (runs `node --test` offline across `src/**/*.test.ts`, `src/**/*.spec.ts`, `tests/**/*.test.ts`, and `tests/**/*.spec.ts` on Node.js >=22.18.0)
 - Run type checking: `npx tsc --noEmit --incremental false`
-- Run linting: `npm run lint`
+- Run linting: `npm run lint` (runs ESLint across both `src` and `tests`)
 - Run production build: `npm run build`
 
 > Note: `.agents/skills/piv-validate/SKILL.md` is gitignored via `.gitignore` (restored via `npx skills experimental_install --yes`), making `docs/agents/testing.md` and `docs/agents/stack.md` the committed canonical validation reference.

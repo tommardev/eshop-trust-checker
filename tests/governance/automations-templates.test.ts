@@ -2,7 +2,8 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+
+import { REPO_ROOT, readRepoText, resolveRepoPath } from '../helpers/workflow-yaml.ts';
 
 interface SidecarAgentPermissions {
   workspace_uris?: string[];
@@ -18,8 +19,7 @@ interface SidecarTemplate {
   agent_permissions?: SidecarAgentPermissions;
 }
 
-const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const AUTOMATIONS_ROOT = path.resolve(REPO_ROOT, '.agents', 'automations');
+const AUTOMATIONS_ROOT = resolveRepoPath('.agents/automations');
 const ANTIGRAVITY_ROOT = path.resolve(AUTOMATIONS_ROOT, 'antigravity');
 
 const EXPECTED_AUTOMATION_FILES = [
@@ -52,14 +52,6 @@ const DOC_FORBIDDEN_PERSONAL_PATH_PATTERNS = [
   /\/home\/[A-Za-z0-9._-]+/,
   /(?<![A-Za-z])[A-Za-z]:[\\/](?!Users[\\/]<)/i,
 ] as const;
-
-function resolveRepoPath(relativePath: string): string {
-  return path.resolve(REPO_ROOT, relativePath);
-}
-
-function readRepoText(relativePath: string): string {
-  return readFileSync(resolveRepoPath(relativePath), 'utf8');
-}
 
 function readTemplate(relativePath: string): SidecarTemplate {
   return JSON.parse(readRepoText(relativePath)) as SidecarTemplate;
