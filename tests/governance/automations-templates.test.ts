@@ -872,4 +872,56 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '.github/PULL_REQUEST_TEMPLATE.md must not contain static "- [ ]" checkboxes',
     );
   });
+
+  it('all automation templates enforce orchestrator-first subagent delegation, bounded handoffs, and role-specific delegation triggers', () => {
+    const templatePaths = [
+      '.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json',
+      '.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json',
+      '.agents/automations/antigravity/pr-review-and-fix/sidecar.template.json',
+    ] as const;
+
+    const sharedPreambleTokens = [
+      'Orchestrator-First & Context Hygiene:',
+      'Subagent Routing & Bounded Handoffs:',
+      'Output Style:',
+      'TypeName: "research"',
+      'Model: "flash"',
+      'TypeName: "self"',
+      'Model: "inherit"',
+      'never inspect external logs or invent a model ID',
+    ] as const;
+
+    for (const relPath of templatePaths) {
+      const prompt = readTemplate(relPath).args?.[6] ?? '';
+      for (const token of sharedPreambleTokens) {
+        assert.ok(
+          prompt.includes(token),
+          `${relPath} prompt must include shared preamble token "${token}"`,
+        );
+      }
+      assert.strictEqual(
+        /use subagents when helpful/i.test(prompt),
+        false,
+        `${relPath} prompt must not regress to weak "Use subagents when helpful" hedging`,
+      );
+    }
+
+    const sidecar1Prompt = readTemplate(templatePaths[0]).args?.[6] ?? '';
+    assert.ok(
+      sidecar1Prompt.includes('1-2 parallel invoke_subagent calls (TypeName: "research", Model: "flash")'),
+      'Sidecar 1 Step 4 must explicitly trigger parallel research subagents for codebase discovery',
+    );
+
+    const sidecar2Prompt = readTemplate(templatePaths[1]).args?.[6] ?? '';
+    assert.ok(
+      sidecar2Prompt.includes('return only a compact bullet summary'),
+      'Sidecar 2 Step 5 must enforce compact bullet summaries from phase subagents',
+    );
+
+    const sidecar3Prompt = readTemplate(templatePaths[2]).args?.[6] ?? '';
+    assert.ok(
+      sidecar3Prompt.includes('Role: "Fresh-Eyes PR Reviewer"'),
+      'Sidecar 3 Step 4 must delegate read-only diff and changed-file audit to a clean-context reviewer subagent',
+    );
+  });
 });
