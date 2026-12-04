@@ -1,0 +1,78 @@
+# Layer-3 PR Hygiene enforcement (Issue #16).
+# Validates Conventional Commit PR titles, non-merge commit messages in the PR
+# range (reusing scripts/validate-commit-msg.mjs), PR-body Context: preservation
+# when AGENTS.md / docs/ / .agents/ change, and Pre-1.0 manual version /
+# changelog guards. Runs on Draft PRs so Sidecar 2/3 can verify checks early.
+name: PR Hygiene
+
+on:
+  pull_request:
+    types:
+      - opened
+      - edited
+      - synchronize
+      - reopened
+      - ready_for_review
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pr-hygiene:
+    name: PR Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+
+      - name: Validate PR hygiene
+        id: hygiene
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.event.pull_request.base.repo.full_name }}
+          PR_HYGIENE_SUMMARY_FILE: ${{ runner.temp }}/pr-hygiene-summary.md
+        run: node scripts/validate-pr-hygiene.mjs
+
+      - name: Write job summary
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_IS_DRAFT: ${{ github.event.pull_request.draft }}
+          HYGIENE_OUTCOME: ${{ steps.hygiene.outcome }}
+          SUMMARY_FILE: ${{ runner.temp }}/pr-hygiene-summary.md
+        run: |
+          {
+            echo "### PR Hygiene Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Trigger | \`${EVENT_NAME} (${EVENT_ACTION:-n/a})\` |"
+            echo "| Pull Request | \`#${PR_NUMBER:-n/a}\` (draft: \`${PR_IS_DRAFT:-false}\`) |"
+            echo "| Outcome | \`${HYGIENE_OUTCOME:-skipped}\` |"
+            if [ -f "$SUMMARY_FILE" ]; then
+              echo ""
+              cat "$SUMMARY_FILE"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"

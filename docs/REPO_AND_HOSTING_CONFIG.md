@@ -14,11 +14,11 @@ This document is the authoritative live instance-specific operations inventory f
 | **Repository Slug** | `tommardev/eshop-trust-checker` | Primary GitHub repository (`package.json` `repository.url`) |
 | **Visibility** | `PUBLIC` | Flipped in Phase B of [`ADR-002`](decisions/002-public-repository-readiness-and-governance.md) |
 | **Licensing** | Dual-licensed (`AGPL-3.0-only` + Paid Commercial) | Open-source license in [`LICENSE`](../LICENSE); commercial terms in [`COMMERCIAL_LICENSE.md`](../COMMERCIAL_LICENSE.md) |
-| **Community & Disclosure Files** | Present | [`SECURITY.md`](../SECURITY.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md), `.github/ISSUE_TEMPLATE/` (`bug.yml`, `feature.yml`, `config.yml`), [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md) |
+| **Community & Disclosure Files** | Present | [`SECURITY.md`](../SECURITY.md), [`CONTRIBUTING.md`](../CONTRIBUTING.md), [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md), `.github/ISSUE_TEMPLATE/` (`bug.yml`, `feature.yml`, `config.yml`), [`.github/PULL_REQUEST_TEMPLATE.md`](../.github/PULL_REQUEST_TEMPLATE.md), [`.github/CODEOWNERS`](../.github/CODEOWNERS), [`.github/dependabot.yml`](../.github/dependabot.yml) |
 | **Secret Scanning** | Enabled | GitHub Code Security native protection for public repositories |
 | **Push Protection** | Enabled | Blocks pushes containing supported secret patterns |
 | **Private Vulnerability Reporting** | Enabled | Matches private disclosure workflow in [`SECURITY.md`](../SECURITY.md) |
-| **Dependabot Vulnerability Alerts** | Enabled | Alerts active; `.github/dependabot.yml` scheduled update config pending in Issue `#16` |
+| **Dependabot Vulnerability Alerts** | Enabled | Alerts active; [`.github/dependabot.yml`](../.github/dependabot.yml) active for weekly grouped `npm` + `github-actions` updates (`minor`/`patch`) with `chore` + `scope` commit prefixes and framework major-version ignores |
 | **GitHub Actions PR Creation** | Enabled | `Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests` (required by `.github/workflows/release-please.yml`) |
 
 ---
@@ -69,7 +69,7 @@ This document is the authoritative live instance-specific operations inventory f
 
 ## 5. Active Workflows Inventory
 
-Only the 5 active workflows currently present in `.github/workflows/` are listed below:
+Only the 6 active workflows currently present in `.github/workflows/` are listed below:
 
 | Workflow File | Name | Triggers | Check / Status Name(s) | Required on main? | Purpose |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -78,6 +78,7 @@ Only the 5 active workflows currently present in `.github/workflows/` are listed
 | [`.github/workflows/preview-smoke.yml`](../.github/workflows/preview-smoke.yml) | `Preview Smoke Check` | `repository_dispatch` (`vercel.deployment.success`), `deployment_status` | `smoke` (commit status) | No (informational) | Post-deploy verification of `GET /` (`200`) and `POST /api/check` SSRF block (`400` JSON) with strict host allowlist |
 | [`.github/workflows/release-please.yml`](../.github/workflows/release-please.yml) | `Release Please` | `push` (`main`), `workflow_dispatch` | `Release Please` | No | Pre-1.0 SemVer Release PR and git tag / GitHub Release automation (`release-please-config.json`) |
 | [`.github/workflows/loc-badge.yml`](../.github/workflows/loc-badge.yml) | `LOC & Agentic Metrics` | `push` & `pull_request` (`main`), `workflow_dispatch` | `Metrics Preview (PR)`, `Publish Metrics Badges` | No (informational) | Zero-dependency SLOC & agentic metrics summary on PRs (`contents: read`) and Shields.io badge JSON publishing to single-commit orphan `badges` branch on `main` (`contents: write`) |
+| [`.github/workflows/pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) | `PR Hygiene` | `pull_request` (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`) | `PR Hygiene` | No (informational) | Draft-PR-compatible Layer-3 PR hygiene check validating Conventional Commit PR titles, PR commit range (`validate-commit-msg.mjs`), PR-body `Context:` preservation, and Pre-1.0 manual version/changelog guards |
 
 ---
 
