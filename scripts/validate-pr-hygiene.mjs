@@ -22,11 +22,40 @@ export const DEPENDABOT_TITLE_WITH_BANG_REGEX =
 
 export const RELEASE_PLEASE_TITLE_REGEX = /^chore\(main\): release /;
 
-const HTML_COMMENT_REGEX = /<!--[\s\S]*?-->/g;
 const STANDALONE_CONTEXT_REGEX = /^Context:\s*$/;
 const INLINE_CONTEXT_REGEX = /^Context:\s+\S/;
 const BULLET_LINE_REGEX = /^\s*-\s+\S/;
 const PLACEHOLDER_BULLET_REGEX = /^\s*-\s+(?:none|n\/a|tbd|todo)\b/i;
+const GIT_REF_REGEX = /^(?!-)(?!.*\.\.)[A-Za-z0-9._/@^{}~-]+$/;
+const GIT_MAX_BUFFER_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Removes complete HTML comment blocks (`<!-- ... -->`) iteratively until no
+ * complete comment markers remain, avoiding single-pass regex sanitization
+ * issues on nested/reconstituted comments such as `<!<!--x-->-- ... -->`.
+ *
+ * @param {string} input
+ * @returns {string}
+ */
+export function stripHtmlComments(input) {
+  let text = String(input ?? '');
+  let searchFrom = 0;
+
+  while (true) {
+    const start = text.indexOf('<!--', searchFrom);
+    if (start === -1) {
+      break;
+    }
+    const end = text.indexOf('-->', start + 4);
+    if (end === -1) {
+      break;
+    }
+    text = text.slice(0, start) + text.slice(end + 3);
+    searchFrom = Math.max(0, start - 3);
+  }
+
+  return text;
+}
 
 /**
  * Classifies a pull request actor/mode for Layer-3 PR hygiene rules.
@@ -53,7 +82,7 @@ export function classifyPrActor({
     return 'release-please';
   }
 
-  if (author === 'dependabot[bot]' && ref.startsWith('dependabot/')) {
+  if (author === 'dependabot[bot]' && ref.startsWith('dependabot/') && isSameRepo !== false) {
     return 'dependabot';
   }
 
@@ -187,10 +216,11 @@ export function validatePrBody({
     return { ok: true, errors: [], exempt: true, contextRequired: false };
   }
 
-  const normalizedBody = String(body ?? '')
-    .replace(/\r\n/g, '\n')
-    .replace(/\r/g, '\n')
-    .replace(HTML_COMMENT_REGEX, '');
+  const normalizedBody = stripHtmlComments(
+    String(body ?? '')
+      .replace(/\r\n/g, '\n')
+      .replace(/\r/g, '\n'),
+  );
   const bodyLines = normalizedBody === '' ? [] : normalizedBody.split('\n');
 
   /** @type {string[]} */
@@ -453,6 +483,22 @@ export function validatePrHygiene({
 }
 
 /**
+ * Escapes inline Markdown/HTML control characters so untrusted PR titles or
+ * commit headers cannot inject links, raw HTML, or headings into job summaries.
+ *
+ * @param {string} text
+ * @returns {string}
+ */
+function escapeMarkdownInline(text) {
+  return String(text ?? '')
+    .replace(/\r?\n/g, ' ')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/([\\`[\]|])/g, '\\$1');
+}
+
+/**
  * Formats a concise Markdown summary suitable for `$GITHUB_STEP_SUMMARY`.
  *
  * @param {ReturnType<typeof validatePrHygiene>} result
@@ -503,7 +549,7 @@ export function formatSummaryMarkdown(result) {
   if (!result.ok) {
     lines.push('', '#### Hygiene Errors', '');
     for (const err of result.errors) {
-      lines.push(`- ${err}`);
+      lines.push(`- ${escapeMarkdownInline(err)}`);
     }
   }
 
@@ -522,10 +568,19 @@ function runGit(args, { cwd = process.cwd(), allowFailure = false } = {}) {
     return execFileSync('git', args, {
       cwd,
       encoding: 'utf8',
+      maxBuffer: GIT_MAX_BUFFER_BYTES,
       stdio: ['ignore', 'pipe', 'pipe'],
     });
   } catch (err) {
-    if (allowFailure) {
+    const errObj = /** @type {{ status?: unknown, signal?: unknown, code?: unknown } | null} */ (
+      err && typeof err === 'object' ? err : null
+    );
+    const isGitExitError =
+      errObj !== null &&
+      typeof errObj.status === 'number' &&
+      !errObj.signal &&
+      errObj.code !== 'ENOBUFS';
+    if (allowFailure && isGitExitError) {
       return null;
     }
     const reason = err instanceof Error ? err.message : String(err);
@@ -556,7 +611,7 @@ export function createGitInspector({ cwd = process.cwd() } = {}) {
      * @returns {string[]}
      */
     getChangedFiles(mergeBase, headSha) {
-      const output = runGit(['diff', '--name-only', mergeBase, headSha], { cwd });
+      const output = runGit(['diff', '--name-only', mergeBase, headSha, '--'], { cwd });
       return String(output ?? '')
         .split(/\r?\n/)
         .map((line) => line.trim())
@@ -665,6 +720,13 @@ export function runCli(argv = process.argv.slice(2), env = process.env) {
   if (!baseSha || !headSha) {
     process.stderr.write(
       'PR Hygiene validator requires PR_BASE_SHA and PR_HEAD_SHA environment variables.\n',
+    );
+    return 1;
+  }
+
+  if (!GIT_REF_REGEX.test(baseSha) || !GIT_REF_REGEX.test(headSha)) {
+    process.stderr.write(
+      'PR Hygiene validator rejected invalid PR_BASE_SHA or PR_HEAD_SHA git ref.\n',
     );
     return 1;
   }

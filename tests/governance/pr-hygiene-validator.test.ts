@@ -7,7 +7,10 @@ import path from 'node:path';
 
 import {
   classifyPrActor,
+  formatSummaryMarkdown,
+  stripHtmlComments,
   validatePrBody,
+  validatePrHygiene,
   validatePrTitle,
   validateVersionAndChangelogGuard,
 } from '../../scripts/validate-pr-hygiene.mjs';
@@ -150,6 +153,16 @@ describe('classifyPrActor', () => {
 
     assert.strictEqual(
       classifyPrActor({
+        prAuthor: 'dependabot[bot]',
+        headRef: 'dependabot/npm_and_yarn/npm-minor-patch-1234',
+        prTitle: 'chore(deps): bump the npm-minor-patch group across 1 directory with 3 updates',
+        isSameRepo: false,
+      }),
+      'standard',
+    );
+
+    assert.strictEqual(
+      classifyPrActor({
         prAuthor: 'tommardev',
         headRef: 'feat/issue-16-governance',
         prTitle: 'ci: add Layer-3 PR hygiene workflow',
@@ -284,6 +297,35 @@ describe('validatePrBody', () => {
     });
     assert.strictEqual(res.ok, true);
     assert.strictEqual(res.contextRequired, true);
+  });
+
+  it('strips nested/reconstituted HTML comments cleanly and leaves unclosed markers fail-closed', () => {
+    assert.strictEqual(
+      stripHtmlComments('before <!<!--inner-->-- hidden --> after'),
+      'before  after',
+    );
+
+    const nestedHiddenContext = validatePrBody({
+      body: '<!<!--x-->-- Context:\n- Hidden context inside reconstituted comment -->\n## Summary\n- No real context.',
+      changedFiles: ['docs/PRD.md'],
+    });
+    assert.strictEqual(nestedHiddenContext.ok, false);
+    assert.ok(nestedHiddenContext.errors.some((err) => err.includes('Missing required "Context:"')));
+
+    const unclosedBreaking = validatePrBody({
+      body: '<!-- unclosed comment\nBREAKING CHANGE: alters public API schema',
+      changedFiles: ['src/lib/audit-engine.ts'],
+      allowReleaseDirective: false,
+    });
+    assert.strictEqual(unclosedBreaking.ok, false);
+    assert.ok(unclosedBreaking.errors.some((err) => err.includes('BREAKING CHANGE')));
+
+    const inlineContext = validatePrBody({
+      body: 'Context: inline prose instead of bullets',
+      changedFiles: ['docs/PRD.md'],
+    });
+    assert.strictEqual(inlineContext.ok, false);
+    assert.ok(inlineContext.errors.some((err) => err.includes('inline "Context: ..." prose')));
   });
 
   it('rejects BREAKING CHANGE: and Release-As: unless allowReleaseDirective is true, and exempts bots', () => {
@@ -459,6 +501,28 @@ describe('validateVersionAndChangelogGuard', () => {
   });
 });
 
+describe('formatSummaryMarkdown', () => {
+  it('escapes Markdown links, raw HTML, and newlines in untrusted error strings', () => {
+    const result = validatePrHygiene({
+      prTitle: 'bad [click](https://evil.example) <img src=x>\n## Spoofed Heading',
+      prBody: '',
+      prAuthor: 'external-user',
+      headRef: 'feat/test',
+      isSameRepo: false,
+      changedFiles: [],
+      commits: [],
+    });
+
+    assert.strictEqual(result.ok, false);
+    const markdown = formatSummaryMarkdown(result);
+    assert.ok(!markdown.includes('[click](https://evil.example)'));
+    assert.ok(!markdown.includes('<img'));
+    assert.ok(!markdown.includes('\n## Spoofed Heading'));
+    assert.ok(markdown.includes('\\[click\\]'));
+    assert.ok(markdown.includes('&lt;img src=x&gt;'));
+  });
+});
+
 describe('validate-pr-hygiene CLI end-to-end (isolated os.tmpdir git repos)', () => {
   it('passes a clean feature PR touching docs/ and writes the Markdown summary file', () => {
     const { tmpDir, repoDir, hooksDir, mainSha } = initTempGitRepo();
@@ -621,6 +685,43 @@ describe('validate-pr-hygiene CLI end-to-end (isolated os.tmpdir git repos)', ()
         run.stderr.includes('Manual "version" change in package.json is forbidden'),
         `Expected version guard error in stderr, got: ${run.stderr}`,
       );
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
+
+  it('rejects unsafe git ref arguments containing leading dashes or range operators', () => {
+    const { tmpDir, repoDir, mainSha } = initTempGitRepo();
+    try {
+      const dashRef = spawnSync(process.execPath, [VALIDATOR_PATH, '--cwd', repoDir], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PR_TITLE: 'chore: test ref validation safety',
+          PR_BODY: '## Summary\n- Ref test.',
+          PR_AUTHOR: 'tommardev',
+          PR_HEAD_REF: 'chore/test-refs',
+          PR_BASE_SHA: '--option=value',
+          PR_HEAD_SHA: mainSha,
+        },
+      });
+      assert.strictEqual(dashRef.status, 1);
+      assert.ok(dashRef.stderr.includes('rejected invalid PR_BASE_SHA or PR_HEAD_SHA'));
+
+      const rangeRef = spawnSync(process.execPath, [VALIDATOR_PATH, '--cwd', repoDir], {
+        encoding: 'utf8',
+        env: {
+          ...process.env,
+          PR_TITLE: 'chore: test ref validation safety',
+          PR_BODY: '## Summary\n- Ref test.',
+          PR_AUTHOR: 'tommardev',
+          PR_HEAD_REF: 'chore/test-refs',
+          PR_BASE_SHA: mainSha,
+          PR_HEAD_SHA: `${mainSha}..HEAD`,
+        },
+      });
+      assert.strictEqual(rangeRef.status, 1);
+      assert.ok(rangeRef.stderr.includes('rejected invalid PR_BASE_SHA or PR_HEAD_SHA'));
     } finally {
       rmSync(tmpDir, { recursive: true, force: true });
     }
