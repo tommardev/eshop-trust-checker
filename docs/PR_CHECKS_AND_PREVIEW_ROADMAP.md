@@ -155,14 +155,14 @@ Give reviewers and stakeholders a live URL for every feature PR and `main` while
 
 Protect the repo against vulnerable packages, leaked secrets, and SSRF/XSS regressions.
 
-- [ ] **4.1 Add `.github/dependabot.yml` & verify Dependabot security updates**
-  - **Why:** GitHub Dependabot Vulnerability Alerts are already enabled (`HTTP 204`; see `docs/REPO_AND_HOSTING_CONFIG.md`), while `.github/dependabot.yml` (and verifying Dependabot security updates) remains pending (tracked in Issue `#16`).
-  - **Files:** `.github/dependabot.yml` (plus GitHub Repo Settings verification)
+- [x] **4.1 Add `.github/dependabot.yml` & verify Dependabot security updates**
+  - **Status:** Implemented in Issue `#16` — `.github/dependabot.yml` configures weekly grouped `npm` and `github-actions` updates (`minor`/`patch` for both `security-updates` and `version-updates`, `open-pull-requests-limit: 5`, `chore` + `scope` commit prefixes, no `target-branch`) plus major-version `ignore` guardrails protecting Next.js 15, React 18, and ESLint 8 until Issue `#30`. GitHub Dependabot Vulnerability Alerts are enabled (`HTTP 204`; see `docs/REPO_AND_HOSTING_CONFIG.md`).
+  - **Files:** `.github/dependabot.yml`, `tests/governance/dependabot-and-codeowners.test.ts`
   - **Steps:**
     1. In GitHub **Settings -> Code security**, confirm **Dependabot alerts** (already enabled) and **Dependabot security updates** are enabled.
     2. Create `.github/dependabot.yml` with weekly grouped updates for `npm` (`directory: "/"`) and `github-actions` (`open-pull-requests-limit: 5`).
     3. Note: Keep `docs/AUTOMATION_WORKFLOW.md` Core 1a in mind—Dependabot PRs count as open PRs and pause issue sidecars until merged or closed.
-  - **Verify:** `.github/dependabot.yml` parses cleanly and Dependabot alerts show enabled (`gh api repos/tommardev/eshop-trust-checker/vulnerability-alerts`).
+  - **Verify:** Offline contract tests in `tests/governance/dependabot-and-codeowners.test.ts` pass and Dependabot alerts show enabled (`gh api repos/tommardev/eshop-trust-checker/vulnerability-alerts`).
 
 - [ ] **4.2 Add dependency vulnerability audit gate (`npm audit`)**
   - **Files:** `.github/workflows/ci.yml` (or `.github/workflows/security.yml`)
@@ -200,18 +200,19 @@ Standardize code style, PR metadata, and merge rules.
     3. Format existing files in a dedicated `style:` commit so PR diffs stay clean, then add `npm run format:check` to CI.
   - **Verify:** `npm run format:check` exits `0`.
 
-- [ ] **5.2 Update existing `.github/PULL_REQUEST_TEMPLATE.md`**
-  - **Status:** `.github/PULL_REQUEST_TEMPLATE.md` already exists with Summary, Linked Issue, What Changed, Validation, and Follow-Up Issues sections and will be enhanced/aligned in Issue `#16` / `#45`.
-  - **Files:** `.github/PULL_REQUEST_TEMPLATE.md`
-  - **Steps:** Update the existing template to include Security/SSRF & Offline Test Mock checklist items and a Preview URL link alongside Summary, Linked Issue (`Closes #`), and Automated Validation (`lint`, `tsc`, `test`, `build`).
-  - **Verify:** Opening a new PR auto-populates the updated template.
+- [x] **5.2 Update existing `.github/PULL_REQUEST_TEMPLATE.md`**
+  - **Status:** Implemented in Issue `#16` (building on Issue `#45` 7-heading evidence-first contract) — added `## Context (AI Layer & Docs)` with standalone `Context:` line for squash-merge preservation, `## AI Assistance Disclosure` (evidence-first bullets, zero `- [ ]` checkboxes), and offline-mock / Preview URL / SSRF reviewer prompts; aligned Sidecar 2's `.gh-pr-body.md` prompt in `.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json`.
+  - **Files:** `.github/PULL_REQUEST_TEMPLATE.md`, `.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json`, `tests/governance/automations-templates.test.ts`
+  - **Steps:** Update the existing template to include `## Context (AI Layer & Docs)`, `## AI Assistance Disclosure`, Security/SSRF reviewer cues, and Offline Test Mock / Preview URL evidence prompts alongside Summary, Linked Issue (`Closes #`), and Automated Validation (`lint`, `tsc`, `test`, `build`) with zero `- [ ]` checkboxes.
+  - **Verify:** Offline assertions in `tests/governance/automations-templates.test.ts` pass and opening a new PR auto-populates the updated template.
 
-- [ ] **5.3 Add `.github/CODEOWNERS` and Conventional PR Title check**
-  - **Files:** `.github/CODEOWNERS`, `.github/workflows/pr-hygiene.yml`
+- [x] **5.3 Add `.github/CODEOWNERS` and Conventional PR Title check**
+  - **Status:** Implemented in Issue `#16` — added `.github/CODEOWNERS` (`* @tommardev`) and Draft-PR-compatible Layer-3 CI enforcement via zero-dependency `scripts/validate-pr-hygiene.mjs` (reusing `scripts/validate-commit-msg.mjs`) + `.github/workflows/pr-hygiene.yml` (enforcing Conventional Commit PR titles, commit-range validation, PR-body `Context:` preservation, and Pre-1.0 `"version"` / `CHANGELOG.md` protection, with spoof-proof `release-please` and `dependabot[bot]` handling).
+  - **Files:** `.github/CODEOWNERS`, `scripts/validate-pr-hygiene.mjs`, `.github/workflows/pr-hygiene.yml`, `tests/workflows/pr-hygiene-workflow.test.ts`, `tests/governance/pr-hygiene-validator.test.ts`, `tests/governance/dependabot-and-codeowners.test.ts`
   - **Steps:**
-    1. Add `.github/CODEOWNERS` assigning review ownership (e.g. `* @tommardev`).
-    2. Add a PR title check (`amannn/action-semantic-pull-request` pinned to a 40-char commit SHA, with `permissions: { pull-requests: read }` and `timeout-minutes: 5`) enforcing Conventional Commit prefixes (`feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `style`, `ci`) matching `AGENTS.md`.
-  - **Verify:** Non-conventional PR titles fail the check; valid titles pass.
+    1. Add `.github/CODEOWNERS` assigning review ownership (`* @tommardev`).
+    2. Add `scripts/validate-pr-hygiene.mjs` and `.github/workflows/pr-hygiene.yml` (pinned to 40-char commit SHAs, `permissions: { contents: read, pull-requests: read }`, `timeout-minutes: 5`, `if: always()` `$GITHUB_STEP_SUMMARY`) enforcing Conventional Commit prefixes (`feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `ci`, `perf`, `style`) and Layer-3 PR hygiene matching `AGENTS.md`.
+  - **Verify:** Offline unit, CLI (`os.tmpdir()`), and workflow YAML contract tests pass; non-conventional PR titles, `--no-verify` commits, missing `Context:`, and manual version/changelog edits fail the check.
 
 - [x] **5.4 Enforce Branch Protection / Ruleset on `main`**
   - **Status:** Repository is `PUBLIC` and the `Protect main` Ruleset is active with Repository Admin bypass (`actor_id: 5`), PR review (`1` approval, dismiss stale reviews, conversation resolution), up-to-date required checks (`lint`, `typecheck`, `test`, `build`, `Analyze (javascript-typescript)`), and blocked force-push/deletion.
@@ -263,3 +264,4 @@ Add these once UI components (`#7`, `#8`), `/api/check` (`#6`), and test suite (
 | 2026-11-25 | 2.1–2.5 | `feat/issue-14-core-ci-workflow` (Issue #14) | Added `.github/workflows/ci.yml` with 40-char SHA-pinned `node24` actions, parallel `lint`/`typecheck`/`test`/`build` jobs, `.next/cache`, `$GITHUB_STEP_SUMMARY`, and offline `ci-workflow.test.ts`; Task `2.6` pending live PR check run. |
 | 2026-11-25 | 2.6, 4.4, 5.4 | `feat/issue-32-codeql-security-ruleset` (Issue #32) | Verified Core CI checks (`lint`, `typecheck`, `test`, `build`) green on PR `#38`; added hardened `.github/workflows/codeql.yml` (`javascript-typescript`, `security-extended`) with offline `codeql-workflow.test.ts` and live `CI`/`CodeQL` README badges; enabled Secret Scanning, Push Protection, Private Vulnerability Reporting, and active `Protect main` Ruleset (Repository Admin bypass `actor_id: 5`). |
 | 2026-11-26 | 3.1, 3.2, 3.4 | `feat/issue-15-preview-runtime-sync-guard-and-smoke-check` (Issue #15) | Locked `/api/check` and `/api/sync-blacklist` to `runtime = 'nodejs'`, added fail-closed `SYNC_BLACKLIST_SECRET` auth guard (`SyncBlacklistAuth`, `.env.example`), created hardened `.github/workflows/preview-smoke.yml` with dual `repository_dispatch` (`vercel.deployment.success`) + `deployment_status` trigger support, project-scoped Vercel bypass guard, and `commit-status` / Markdown summary hardening; verified with offline auth/smoke unit tests plus local `next start` probe. |
+| 2026-12-04 | 4.1, 5.2, 5.3 | `feat/issue-16-dependabot-pr-template-codeowners-and-pr-hygiene` (Issue #16) | Added `.github/dependabot.yml` (weekly grouped `npm` + `github-actions` `minor`/`patch` updates with `chore` + `scope` prefixes and Next 15 / React 18 / ESLint 8 major-version ignores), `.github/CODEOWNERS` (`* @tommardev`), evidence-first `## Context (AI Layer & Docs)` + `## AI Assistance Disclosure` PR template & Sidecar 2 alignment, zero-dependency Layer-3 `scripts/validate-pr-hygiene.mjs` + Draft-PR-compatible `.github/workflows/pr-hygiene.yml`, and offline workflow/validator/governance tests. |
