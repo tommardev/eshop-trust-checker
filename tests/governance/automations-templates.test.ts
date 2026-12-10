@@ -348,6 +348,8 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '.gh-commit-body.md',
       'commit -F .gh-commit-body.md',
       'Context:',
+      '## Context (AI Layer & Docs)',
+      '## AI Assistance Disclosure',
     ] as const;
 
     for (const token of requiredPromptTokens) {
@@ -865,6 +867,26 @@ describe('harness-agnostic automation templates and PR contract', () => {
     assert.ok(
       prTemplate.includes('### After Merge'),
       '.github/PULL_REQUEST_TEMPLATE.md must include "### After Merge"',
+    );
+    assert.ok(
+      prTemplate.includes('## Context (AI Layer & Docs)'),
+      '.github/PULL_REQUEST_TEMPLATE.md must include "## Context (AI Layer & Docs)"',
+    );
+    assert.ok(
+      /^Context:\s*$/m.test(prTemplate),
+      '.github/PULL_REQUEST_TEMPLATE.md must include a standalone "Context:" line',
+    );
+    assert.ok(
+      prTemplate.includes('## AI Assistance Disclosure'),
+      '.github/PULL_REQUEST_TEMPLATE.md must include "## AI Assistance Disclosure"',
+    );
+    assert.ok(
+      prTemplate.includes('Offline test mocks:'),
+      '.github/PULL_REQUEST_TEMPLATE.md must include an offline test mocks evidence prompt',
+    );
+    assert.ok(
+      prTemplate.includes('Preview URL:'),
+      '.github/PULL_REQUEST_TEMPLATE.md must include a Preview URL evidence prompt',
     );
     assert.strictEqual(
       prTemplate.includes('- [ ]'),
