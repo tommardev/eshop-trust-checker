@@ -87,13 +87,24 @@ Run from the **repo root**. Installs land in `.agents/skills/` (gitignored). Com
 ```bash
 gh skill install cli/cli gh --scope user
 
-npx skills@latest add vercel-labs/skills --yes --skill find-skills
+//??npx skills@latest add vercel-labs/skills --yes --skill find-skills
+//npx skills@latest add https://github.com/vercel-labs/agent-skills --skill web-design-guidelines --yes
+npx skills@latest add vercel-labs/agent-skills --yes --skill vercel-react-best-practices web-design-guidelines
+
 npx skills@latest add forrestchang/andrej-karpathy-skills --yes
+
 npx skills@latest add emilkowalski/skills --yes
-//Risk Level: CRITICAL //npx skills@latest add leonxlnx/taste-skill --yes --skill design-taste-frontend redesign-existing-projects
+
 npx skills@latest add https://github.com/nextlevelbuilder/ui-ux-pro-max-skill --skill ui-ux-pro-max --yes
+
 npx skills@latest add mattpocock/skills --yes --skill improve-codebase-architecture research codebase-design
+
 npx skills@latest add coleam00/skills --yes
+npx skills@latest remove edit-video build-dark-factory setup-ai-tutor --yes
+?build-signal-engine
+npx skills@latest remove agent-config-audit --yes
+while critical? agent-config-audit       Critical Risk
+
 npx skills@latest add addyosmani/agent-skills --yes `
   -s frontend-ui-engineering `
   -s api-and-interface-design `
@@ -112,11 +123,17 @@ npx skills@latest add addyosmani/agent-skills --yes `
 npx skills@latest add addyosmani/agent-skills --yes `
   -s idea-refine `
   -s code-review-and-quality
+npx skills@latest add addyosmani/agent-skills --yes `
+  -s git-workflow-and-versioning `
+  -s test-driven-development
+  
 npx skills@latest add addyosmani/web-quality-skills --yes
 ```
 
 npx skills@latest check
 npx skills@latest update
+
+npx skills@latest remove --all
 
 gh skill update gh
 
