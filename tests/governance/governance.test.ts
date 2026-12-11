@@ -161,6 +161,12 @@ describe('public repository governance and readiness', () => {
         `CONTRIBUTING.md must document "${token}"`,
       );
     }
+
+    assert.strictEqual(
+      contributing.includes('22.18'),
+      false,
+      'CONTRIBUTING.md must not retain stale Node.js 22.18 references',
+    );
   });
 
   it('package.json contains public-readiness metadata while staying private', () => {
@@ -224,6 +230,14 @@ describe('public repository governance and readiness', () => {
     assert.ok(
       readme.includes('actions/workflows/codeql.yml/badge.svg'),
       'README.md must include CodeQL workflow status badge',
+    );
+
+    assert.ok(readme.includes('24.x'), 'README.md must document Node.js 24.x requirement');
+    assert.ok(readme.includes('24 LTS'), 'README.md must document Node 24 LTS runtime');
+    assert.strictEqual(
+      readme.includes('22.18'),
+      false,
+      'README.md must not retain stale Node.js 22.18 references',
     );
 
     const prematureWorkflowBadges = ['workflows/security.yml'] as const;

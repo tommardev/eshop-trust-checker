@@ -30,6 +30,13 @@ function splitUpdateBlocks(lines: string[]): Map<string, string[]> {
     }
 
     if (currentEcosystem !== null) {
+      const trimmed = line.trim();
+      if (trimmed !== '' && !trimmed.startsWith('#') && !/^\s/.test(line)) {
+        updates.set(currentEcosystem, currentLines);
+        currentEcosystem = null;
+        currentLines = [];
+        break;
+      }
       currentLines.push(line);
     }
   }
@@ -78,13 +85,22 @@ describe('.github/dependabot.yml contract', () => {
         block.some((line) => /^    directory:\s*"\/"\s*$/.test(line)),
         `${ecosystem} must target directory: "/"`,
       );
+      const scheduleBlock = extractIndentedBlock(block, 4, 'schedule');
       assert.ok(
-        block.some((line) => /^      interval:\s*"weekly"\s*$/.test(line)),
+        scheduleBlock.some((line) => /^      interval:\s*"weekly"\s*$/.test(line)),
         `${ecosystem} must use schedule interval: "weekly"`,
       );
       assert.ok(
-        block.some((line) => /^      time:\s*"03:00"\s*$/.test(line)),
+        scheduleBlock.some((line) => /^      day:\s*"monday"\s*$/.test(line)),
+        `${ecosystem} must run weekly updates on monday`,
+      );
+      assert.ok(
+        scheduleBlock.some((line) => /^      time:\s*"03:00"\s*$/.test(line)),
         `${ecosystem} must run weekly updates at 03:00 UTC`,
+      );
+      assert.ok(
+        scheduleBlock.some((line) => /^      timezone:\s*"UTC"\s*$/.test(line)),
+        `${ecosystem} must use schedule timezone: "UTC"`,
       );
       assert.ok(
         block.some((line) => /^    open-pull-requests-limit:\s*5\s*$/.test(line)),
@@ -95,6 +111,11 @@ describe('.github/dependabot.yml contract', () => {
       assert.ok(
         cooldownBlock.some((line) => /^      default-days:\s*7\s*$/.test(line)),
         `${ecosystem} cooldown must set default-days: 7`,
+      );
+      assert.strictEqual(
+        cooldownBlock.some((line) => /^\s+exclude:/.test(line)),
+        false,
+        `${ecosystem} cooldown must not silently bypass dependencies via exclude:`,
       );
       if (ecosystem === 'npm') {
         assert.ok(
@@ -167,9 +188,14 @@ describe('.github/dependabot.yml contract', () => {
     const actionsBlock = updates.get('github-actions');
     assert.ok(actionsBlock, 'Expected github-actions update block');
     assert.strictEqual(
-      actionsBlock.some((line) => /version-update:semver-major/.test(line)),
-      false,
-      'github-actions must keep semver-major updates enabled so runner deprecations are caught',
+      extractIndentedBlock(actionsBlock, 4, 'ignore').length,
+      0,
+      'github-actions must not define ignore rules that suppress major runner updates',
+    );
+    assert.strictEqual(
+      extractIndentedBlock(actionsBlock, 4, 'allow').length,
+      0,
+      'github-actions must not define allow rules that suppress major runner updates',
     );
 
     const ignoreBlock = extractIndentedBlock(npmBlock, 4, 'ignore');
@@ -204,6 +230,8 @@ describe('.github/dependabot.yml contract', () => {
         currentField = 'versions';
       } else if (/^        update-types:\s*$/.test(line)) {
         currentField = 'updateTypes';
+      } else if (/^        [a-z0-9-]+:\s*/i.test(line)) {
+        currentField = null;
       } else {
         const listMatch = /^          -\s*"([^"]+)"\s*$/.exec(line);
         if (listMatch && currentField) {
@@ -215,14 +243,21 @@ describe('.github/dependabot.yml contract', () => {
       ignoreItems.push(currentItem);
     }
 
-    assert.ok(
-      ignoreItems.some(
-        (item) =>
-          item.dependencyName === '*' &&
-          item.updateTypes.includes('version-update:semver-major') &&
-          item.versions.length === 0,
-      ),
-      'npm ignore must suppress version-update:semver-major globally via dependency-name: "*"',
+    const wildcardItems = ignoreItems.filter((item) => item.dependencyName === '*');
+    assert.strictEqual(
+      wildcardItems.length,
+      1,
+      'npm ignore must define exactly one dependency-name: "*" rule',
+    );
+    assert.deepStrictEqual(
+      wildcardItems[0].updateTypes,
+      ['version-update:semver-major'],
+      'npm wildcard ignore must suppress only version-update:semver-major',
+    );
+    assert.deepStrictEqual(
+      wildcardItems[0].versions,
+      [],
+      'npm wildcard ignore must not suppress specific versions',
     );
 
     const expectedMajorGuards: Array<[string, string]> = [
@@ -240,14 +275,19 @@ describe('.github/dependabot.yml contract', () => {
       const depItems = ignoreItems.filter((item) => item.dependencyName === dep);
       assert.ok(
         depItems.some(
-          (item) => item.versions.includes(minBlockedVersion) && item.updateTypes.length === 0,
+          (item) =>
+            item.versions.length === 1 &&
+            item.versions[0] === minBlockedVersion &&
+            item.updateTypes.length === 0,
         ),
         `npm ignore must include a dedicated versions: ["${minBlockedVersion}"] rule for ${dep}`,
       );
       assert.ok(
         depItems.some(
           (item) =>
-            item.updateTypes.includes('version-update:semver-major') && item.versions.length === 0,
+            item.updateTypes.length === 1 &&
+            item.updateTypes[0] === 'version-update:semver-major' &&
+            item.versions.length === 0,
         ),
         `npm ignore must include a dedicated update-types: ["version-update:semver-major"] rule for ${dep}`,
       );

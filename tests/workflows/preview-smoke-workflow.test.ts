@@ -347,10 +347,9 @@ describe('Suite A: .github/workflows/preview-smoke.yml YAML & hardening contract
 
     assert.strictEqual(usesLines.length, 1, 'Expected 1 uses: declaration (actions/setup-node)');
     assert.match(usesLines[0], SHA_PINNED_USES_REGEX);
-    assert.match(
-      usesLines[0],
-      /^uses:\s*actions\/setup-node@[0-9a-f]{40}\s+#\s*v\d+\.\d+\.\d+\s*$/,
-      'preview-smoke.yml must pin actions/setup-node to a 40-char commit SHA with a version comment',
+    assert.ok(
+      usesLines[0].startsWith('uses: actions/setup-node@'),
+      'preview-smoke.yml must pin actions/setup-node',
     );
     assert.strictEqual(
       usesLines.some((line) => line.includes('actions/checkout')),
@@ -365,6 +364,10 @@ describe('Suite A: .github/workflows/preview-smoke.yml YAML & hardening contract
       step.some((line) => /^\s+id:\s*setup-node\s*$/.test(line)),
     );
     assert.ok(setupStep);
+    assert.ok(
+      setupStep.some((line) => /^\s+(?:-\s+)?uses:\s+actions\/setup-node@/.test(line)),
+      'setup-node step must use actions/setup-node',
+    );
     assert.ok(setupStep.some((line) => /^\s+node-version:\s*['"]24['"]\s*$/.test(line)));
   });
 

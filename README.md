@@ -124,7 +124,7 @@ Auto-updated on every merge to `main` via [`scripts/count-sloc.mjs`](scripts/cou
 ## 🤝 Prisidėjimas ir Bendruomenė (Contributing)
 
 Kviečiame prisidėti prie projekto! Prieš pateikdami pakeitimus, susipažinkite su [`CONTRIBUTING.md`](CONTRIBUTING.md), kur aprašyti:
-- **Aplinkos reikalavimai:** Node.js `22.18+` ir lokalus paleidimas.
+- **Aplinkos reikalavimai:** Node.js `24.x` (24 LTS) ir lokalus paleidimas.
 - **Privalomos patikros komandos:** `npm test`, `npx tsc --noEmit --incremental false`, `npm run lint` ir `npm run build`.
 - **Darbo eiga ir žinutės:** issue-first procesas (privalomi GitHub Issue ir `Closes #<N>`) bei **Conventional Commits**.
 
