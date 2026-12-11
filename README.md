@@ -7,7 +7,7 @@
 [![CodeQL](https://github.com/tommardev/eshop-trust-checker/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/tommardev/eshop-trust-checker/actions/workflows/codeql.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.18-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-24%20LTS-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![GitHub Issues](https://img.shields.io/github/issues/tommardev/eshop-trust-checker)](https://github.com/tommardev/eshop-trust-checker/issues)
 [![Last Commit](https://img.shields.io/github/last-commit/tommardev/eshop-trust-checker)](https://github.com/tommardev/eshop-trust-checker/commits/main)
@@ -64,7 +64,7 @@ Vartotojai, ieškodami prekių internete (pvz., perkant auksą, elektroniką, dr
 ## 🚀 Paleidimas ir Vystymas (Getting Started)
 
 ### Reikalavimai
-- Node.js 22.18+ arba 24 LTS
+- Node.js 24 LTS (`24.x`)
 - npm arba pnpm
 
 ### Komandos

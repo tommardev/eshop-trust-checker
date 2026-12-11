@@ -144,7 +144,7 @@ describe('public repository governance and readiness', () => {
 
     const contributing = readRepoText('CONTRIBUTING.md');
     const requiredContributingTokens = [
-      '22.18',
+      '24.x',
       'Conventional Commits',
       'npm test',
       'npx tsc --noEmit --incremental false',

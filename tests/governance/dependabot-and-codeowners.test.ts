@@ -83,9 +83,35 @@ describe('.github/dependabot.yml contract', () => {
         `${ecosystem} must use schedule interval: "weekly"`,
       );
       assert.ok(
+        block.some((line) => /^      time:\s*"03:00"\s*$/.test(line)),
+        `${ecosystem} must run weekly updates at 03:00 UTC`,
+      );
+      assert.ok(
         block.some((line) => /^    open-pull-requests-limit:\s*5\s*$/.test(line)),
         `${ecosystem} must set open-pull-requests-limit: 5`,
       );
+
+      const cooldownBlock = extractIndentedBlock(block, 4, 'cooldown');
+      assert.ok(
+        cooldownBlock.some((line) => /^      default-days:\s*7\s*$/.test(line)),
+        `${ecosystem} cooldown must set default-days: 7`,
+      );
+      if (ecosystem === 'npm') {
+        assert.ok(
+          cooldownBlock.some((line) => /^      semver-minor-days:\s*7\s*$/.test(line)),
+          'npm cooldown must set semver-minor-days: 7',
+        );
+        assert.ok(
+          cooldownBlock.some((line) => /^      semver-patch-days:\s*3\s*$/.test(line)),
+          'npm cooldown must set semver-patch-days: 3',
+        );
+      } else {
+        assert.strictEqual(
+          cooldownBlock.some((line) => /^\s+semver-(?:major|minor|patch)-days:/.test(line)),
+          false,
+          'github-actions cooldown must not use unsupported semver-*-days options',
+        );
+      }
 
       const commitMsgBlock = extractIndentedBlock(block, 4, 'commit-message');
       assert.ok(
@@ -132,11 +158,19 @@ describe('.github/dependabot.yml contract', () => {
     }
   });
 
-  it('guards pinned Next.js 15, React 18, and ESLint 8 major versions with separate versions and semver-major ignore rules', () => {
+  it('ignores npm semver-major version updates globally, guards @types/node Node 24 LTS and Issue #30 pinned stack, and keeps github-actions majors enabled', () => {
     const lines = splitLines(readRepoText(DEPENDABOT_PATH));
     const updates = splitUpdateBlocks(lines);
     const npmBlock = updates.get('npm');
     assert.ok(npmBlock, 'Expected npm update block');
+
+    const actionsBlock = updates.get('github-actions');
+    assert.ok(actionsBlock, 'Expected github-actions update block');
+    assert.strictEqual(
+      actionsBlock.some((line) => /version-update:semver-major/.test(line)),
+      false,
+      'github-actions must keep semver-major updates enabled so runner deprecations are caught',
+    );
 
     const ignoreBlock = extractIndentedBlock(npmBlock, 4, 'ignore');
     assert.ok(ignoreBlock.length > 0, 'npm block must define ignore rules');
@@ -181,7 +215,18 @@ describe('.github/dependabot.yml contract', () => {
       ignoreItems.push(currentItem);
     }
 
+    assert.ok(
+      ignoreItems.some(
+        (item) =>
+          item.dependencyName === '*' &&
+          item.updateTypes.includes('version-update:semver-major') &&
+          item.versions.length === 0,
+      ),
+      'npm ignore must suppress version-update:semver-major globally via dependency-name: "*"',
+    );
+
     const expectedMajorGuards: Array<[string, string]> = [
+      ['@types/node', '>= 25.0.0'],
       ['next', '>= 16.0.0'],
       ['eslint-config-next', '>= 16.0.0'],
       ['eslint', '>= 9.0.0'],
