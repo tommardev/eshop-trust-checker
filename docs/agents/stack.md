@@ -9,7 +9,7 @@ Languages, frameworks, runtimes, and dependencies for `eshop-trust-checker`.
   - Module resolution: `bundler`
   - Strict type checking enabled (`strict: true`, `noEmit: true`)
   - Path alias: `@/*` → `./src/*`
-- **Node.js:** Node.js 22.18+ / 24 LTS runtime (unflagged native TypeScript execution for `node --test`; `@types/node`: ^20.17.0 — keep aligned if `@types/node` is upgraded later)
+- **Node.js:** Node.js 24 LTS (`24.x`, unflagged native TypeScript execution for `node --test`; aligned across `engines.node`, CI, Vercel, and `@types/node`: `^24.19.5`)
 
 ## Framework & UI
 

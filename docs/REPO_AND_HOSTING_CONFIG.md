@@ -18,7 +18,7 @@ This document is the authoritative live instance-specific operations inventory f
 | **Secret Scanning** | Enabled | GitHub Code Security native protection for public repositories |
 | **Push Protection** | Enabled | Blocks pushes containing supported secret patterns |
 | **Private Vulnerability Reporting** | Enabled | Matches private disclosure workflow in [`SECURITY.md`](../SECURITY.md) |
-| **Dependabot Vulnerability Alerts** | Enabled | Alerts active; [`.github/dependabot.yml`](../.github/dependabot.yml) active for weekly grouped `npm` + `github-actions` updates (`minor`/`patch`) with `chore` + `scope` commit prefixes and framework major-version ignores |
+| **Dependabot Vulnerability Alerts** | Enabled | Alerts active; [`.github/dependabot.yml`](../.github/dependabot.yml) runs weekly Monday `03:00 UTC` with grouped `npm` + `github-actions` `minor`/`patch` updates, `cooldown` windows (`npm`: 7d default/minor, 3d patch; `github-actions`: 7d default), `chore` + `scope` commit prefixes, global `npm` `semver-major` version-update ignore, Issue `#30` framework `versions` guards, and `@types/node` Node `24.x` LTS guard (`github-actions` majors remain enabled) |
 | **GitHub Actions PR Creation** | Enabled | `Settings -> Actions -> General -> Allow GitHub Actions to create and approve pull requests` (required by `.github/workflows/release-please.yml`) |
 
 ---
@@ -50,7 +50,7 @@ This document is the authoritative live instance-specific operations inventory f
 | **Webhook: `repository_dispatch` (`vercel.deployment.success`)** | **ON** | Primary trigger path received by `.github/workflows/preview-smoke.yml` |
 | **Webhook: `deployment_status`** | **OFF** | `.github/workflows/preview-smoke.yml` supports both `repository_dispatch` and `deployment_status` so either event path works |
 | **Deployment Protection & Bypass** | Enabled | Vercel Deployment Protection + **Protection Bypass for Automation** enabled; `.github/workflows/preview-smoke.yml` sends `x-vercel-protection-bypass` (`VERCEL_AUTOMATION_BYPASS_SECRET`) **only** to validated project-scoped hosts matching `^eshop-trust-checker(?:-[a-z0-9-]+)?\.vercel\.app$` |
-| **Runtime Requirements** | Node.js `>=22.18.0` (CI uses Node `24` LTS) | Specified in `package.json` `engines.node`; API routes (`/api/check`, `/api/sync-blacklist`) explicitly declare `export const runtime = 'nodejs'` and `export const dynamic = 'force-dynamic'` because `src/lib/ssl-checker.ts` (`node:tls`) and `src/lib/security.ts` (`node:dns/promises`, `node:net`) require the Node.js serverless runtime (Edge runtime and static `output: 'export'` are unsupported) |
+| **Runtime Requirements** | Node.js `24.x` LTS (aligned across `engines.node`, CI, Vercel, and `@types/node`) | Specified in `package.json` `engines.node`; API routes (`/api/check`, `/api/sync-blacklist`) explicitly declare `export const runtime = 'nodejs'` and `export const dynamic = 'force-dynamic'` because `src/lib/ssl-checker.ts` (`node:tls`) and `src/lib/security.ts` (`node:dns/promises`, `node:net`) require the Node.js serverless runtime (Edge runtime and static `output: 'export'` are unsupported) |
 
 ---
 

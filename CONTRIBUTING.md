@@ -4,7 +4,7 @@ Thank you for your interest in contributing to `eshop-trust-checker`! Please fol
 
 ## Prerequisites & Local Setup
 
-- **Node.js:** `>=22.18.0` (Node `22.18+` or `24 LTS` recommended for unflagged native TypeScript test execution via `node --test`)
+- **Node.js:** `24.x` (Node `24 LTS`, aligned across local development, CI, and Vercel for unflagged native TypeScript test execution via `node --test`)
 - **Package Manager:** `npm` (included with Node.js)
 
 Install dependencies and start the local development server:

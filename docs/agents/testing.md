@@ -32,7 +32,7 @@ Unit test conventions (`repo:`) win. Golden defaults (`golden:`) guide coverage 
 
 ## Commands
 
-- Run unit & contract tests: `npm test` (runs `node --test` offline across `src/**/*.test.ts`, `src/**/*.spec.ts`, `tests/**/*.test.ts`, and `tests/**/*.spec.ts` on Node.js >=22.18.0)
+- Run unit & contract tests: `npm test` (runs `node --test` offline across `src/**/*.test.ts`, `src/**/*.spec.ts`, `tests/**/*.test.ts`, and `tests/**/*.spec.ts` on Node.js 24.x (24 LTS))
 - Run type checking: `npx tsc --noEmit --incremental false`
 - Run linting: `npm run lint` (runs ESLint across both `src` and `tests`)
 - Run production build: `npm run build`

@@ -30,6 +30,13 @@ function splitUpdateBlocks(lines: string[]): Map<string, string[]> {
     }
 
     if (currentEcosystem !== null) {
+      const trimmed = line.trim();
+      if (trimmed !== '' && !trimmed.startsWith('#') && !/^\s/.test(line)) {
+        updates.set(currentEcosystem, currentLines);
+        currentEcosystem = null;
+        currentLines = [];
+        break;
+      }
       currentLines.push(line);
     }
   }
@@ -78,14 +85,54 @@ describe('.github/dependabot.yml contract', () => {
         block.some((line) => /^    directory:\s*"\/"\s*$/.test(line)),
         `${ecosystem} must target directory: "/"`,
       );
+      const scheduleBlock = extractIndentedBlock(block, 4, 'schedule');
       assert.ok(
-        block.some((line) => /^      interval:\s*"weekly"\s*$/.test(line)),
+        scheduleBlock.some((line) => /^      interval:\s*"weekly"\s*$/.test(line)),
         `${ecosystem} must use schedule interval: "weekly"`,
+      );
+      assert.ok(
+        scheduleBlock.some((line) => /^      day:\s*"monday"\s*$/.test(line)),
+        `${ecosystem} must run weekly updates on monday`,
+      );
+      assert.ok(
+        scheduleBlock.some((line) => /^      time:\s*"03:00"\s*$/.test(line)),
+        `${ecosystem} must run weekly updates at 03:00 UTC`,
+      );
+      assert.ok(
+        scheduleBlock.some((line) => /^      timezone:\s*"UTC"\s*$/.test(line)),
+        `${ecosystem} must use schedule timezone: "UTC"`,
       );
       assert.ok(
         block.some((line) => /^    open-pull-requests-limit:\s*5\s*$/.test(line)),
         `${ecosystem} must set open-pull-requests-limit: 5`,
       );
+
+      const cooldownBlock = extractIndentedBlock(block, 4, 'cooldown');
+      assert.ok(
+        cooldownBlock.some((line) => /^      default-days:\s*7\s*$/.test(line)),
+        `${ecosystem} cooldown must set default-days: 7`,
+      );
+      assert.strictEqual(
+        cooldownBlock.some((line) => /^\s+exclude:/.test(line)),
+        false,
+        `${ecosystem} cooldown must not silently bypass dependencies via exclude:`,
+      );
+      if (ecosystem === 'npm') {
+        assert.ok(
+          cooldownBlock.some((line) => /^      semver-minor-days:\s*7\s*$/.test(line)),
+          'npm cooldown must set semver-minor-days: 7',
+        );
+        assert.ok(
+          cooldownBlock.some((line) => /^      semver-patch-days:\s*3\s*$/.test(line)),
+          'npm cooldown must set semver-patch-days: 3',
+        );
+      } else {
+        assert.strictEqual(
+          cooldownBlock.some((line) => /^\s+semver-(?:major|minor|patch)-days:/.test(line)),
+          false,
+          'github-actions cooldown must not use unsupported semver-*-days options',
+        );
+      }
 
       const commitMsgBlock = extractIndentedBlock(block, 4, 'commit-message');
       assert.ok(
@@ -132,11 +179,24 @@ describe('.github/dependabot.yml contract', () => {
     }
   });
 
-  it('guards pinned Next.js 15, React 18, and ESLint 8 major versions with separate versions and semver-major ignore rules', () => {
+  it('ignores npm semver-major version updates globally, guards @types/node Node 24 LTS and Issue #30 pinned stack, and keeps github-actions majors enabled', () => {
     const lines = splitLines(readRepoText(DEPENDABOT_PATH));
     const updates = splitUpdateBlocks(lines);
     const npmBlock = updates.get('npm');
     assert.ok(npmBlock, 'Expected npm update block');
+
+    const actionsBlock = updates.get('github-actions');
+    assert.ok(actionsBlock, 'Expected github-actions update block');
+    assert.strictEqual(
+      extractIndentedBlock(actionsBlock, 4, 'ignore').length,
+      0,
+      'github-actions must not define ignore rules that suppress major runner updates',
+    );
+    assert.strictEqual(
+      extractIndentedBlock(actionsBlock, 4, 'allow').length,
+      0,
+      'github-actions must not define allow rules that suppress major runner updates',
+    );
 
     const ignoreBlock = extractIndentedBlock(npmBlock, 4, 'ignore');
     assert.ok(ignoreBlock.length > 0, 'npm block must define ignore rules');
@@ -170,6 +230,8 @@ describe('.github/dependabot.yml contract', () => {
         currentField = 'versions';
       } else if (/^        update-types:\s*$/.test(line)) {
         currentField = 'updateTypes';
+      } else if (/^        [a-z0-9-]+:\s*/i.test(line)) {
+        currentField = null;
       } else {
         const listMatch = /^          -\s*"([^"]+)"\s*$/.exec(line);
         if (listMatch && currentField) {
@@ -181,7 +243,25 @@ describe('.github/dependabot.yml contract', () => {
       ignoreItems.push(currentItem);
     }
 
+    const wildcardItems = ignoreItems.filter((item) => item.dependencyName === '*');
+    assert.strictEqual(
+      wildcardItems.length,
+      1,
+      'npm ignore must define exactly one dependency-name: "*" rule',
+    );
+    assert.deepStrictEqual(
+      wildcardItems[0].updateTypes,
+      ['version-update:semver-major'],
+      'npm wildcard ignore must suppress only version-update:semver-major',
+    );
+    assert.deepStrictEqual(
+      wildcardItems[0].versions,
+      [],
+      'npm wildcard ignore must not suppress specific versions',
+    );
+
     const expectedMajorGuards: Array<[string, string]> = [
+      ['@types/node', '>= 25.0.0'],
       ['next', '>= 16.0.0'],
       ['eslint-config-next', '>= 16.0.0'],
       ['eslint', '>= 9.0.0'],
@@ -195,14 +275,19 @@ describe('.github/dependabot.yml contract', () => {
       const depItems = ignoreItems.filter((item) => item.dependencyName === dep);
       assert.ok(
         depItems.some(
-          (item) => item.versions.includes(minBlockedVersion) && item.updateTypes.length === 0,
+          (item) =>
+            item.versions.length === 1 &&
+            item.versions[0] === minBlockedVersion &&
+            item.updateTypes.length === 0,
         ),
         `npm ignore must include a dedicated versions: ["${minBlockedVersion}"] rule for ${dep}`,
       );
       assert.ok(
         depItems.some(
           (item) =>
-            item.updateTypes.includes('version-update:semver-major') && item.versions.length === 0,
+            item.updateTypes.length === 1 &&
+            item.updateTypes[0] === 'version-update:semver-major' &&
+            item.versions.length === 0,
         ),
         `npm ignore must include a dedicated update-types: ["version-update:semver-major"] rule for ${dep}`,
       );
