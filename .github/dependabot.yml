@@ -5,8 +5,12 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-      time: "06:00"
+      time: "03:00"
       timezone: "UTC"
+    cooldown:
+      default-days: 7
+      semver-minor-days: 7
+      semver-patch-days: 3
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"
@@ -27,6 +31,18 @@ updates:
           - "minor"
           - "patch"
     ignore:
+      # Suppress non-security semver-major version PRs globally; plan major upgrades deliberately.
+      # Security updates that require a major bump remain enabled unless blocked by a versions rule below.
+      - dependency-name: "*"
+        update-types:
+          - "version-update:semver-major"
+      # Pin @types/node to Node 24 LTS (aligned with engines.node, CI, and Vercel).
+      - dependency-name: "@types/node"
+        versions:
+          - ">= 25.0.0"
+      - dependency-name: "@types/node"
+        update-types:
+          - "version-update:semver-major"
       # Guard pinned Next.js 15 / React 18 / ESLint 8 stack until Issue #30.
       # Separate versions and update-types entries block both security and version major jumps.
       - dependency-name: "next"
@@ -77,8 +93,10 @@ updates:
     schedule:
       interval: "weekly"
       day: "monday"
-      time: "06:00"
+      time: "03:00"
       timezone: "UTC"
+    cooldown:
+      default-days: 7
     open-pull-requests-limit: 5
     commit-message:
       prefix: "chore"

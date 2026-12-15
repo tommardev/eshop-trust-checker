@@ -7,7 +7,7 @@
 [![CodeQL](https://github.com/tommardev/eshop-trust-checker/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/tommardev/eshop-trust-checker/actions/workflows/codeql.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![Node.js](https://img.shields.io/badge/Node.js-%3E%3D22.18-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Node.js](https://img.shields.io/badge/Node.js-24%20LTS-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
 [![Tailwind CSS](https://img.shields.io/badge/Tailwind%20CSS-3.4-06B6D4?logo=tailwindcss&logoColor=white)](https://tailwindcss.com/)
 [![GitHub Issues](https://img.shields.io/github/issues/tommardev/eshop-trust-checker)](https://github.com/tommardev/eshop-trust-checker/issues)
 [![Last Commit](https://img.shields.io/github/last-commit/tommardev/eshop-trust-checker)](https://github.com/tommardev/eshop-trust-checker/commits/main)
@@ -64,7 +64,7 @@ Vartotojai, ieškodami prekių internete (pvz., perkant auksą, elektroniką, dr
 ## 🚀 Paleidimas ir Vystymas (Getting Started)
 
 ### Reikalavimai
-- Node.js 22.18+ arba 24 LTS
+- Node.js 24 LTS (`24.x`)
 - npm arba pnpm
 
 ### Komandos
@@ -124,7 +124,7 @@ Auto-updated on every merge to `main` via [`scripts/count-sloc.mjs`](scripts/cou
 ## 🤝 Prisidėjimas ir Bendruomenė (Contributing)
 
 Kviečiame prisidėti prie projekto! Prieš pateikdami pakeitimus, susipažinkite su [`CONTRIBUTING.md`](CONTRIBUTING.md), kur aprašyti:
-- **Aplinkos reikalavimai:** Node.js `22.18+` ir lokalus paleidimas.
+- **Aplinkos reikalavimai:** Node.js `24.x` (24 LTS) ir lokalus paleidimas.
 - **Privalomos patikros komandos:** `npm test`, `npx tsc --noEmit --incremental false`, `npm run lint` ir `npm run build`.
 - **Darbo eiga ir žinutės:** issue-first procesas (privalomi GitHub Issue ir `Closes #<N>`) bei **Conventional Commits**.
 
