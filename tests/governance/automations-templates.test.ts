@@ -179,8 +179,14 @@ describe('harness-agnostic automation templates and PR contract', () => {
 
     for (const filePath of templateFiles) {
       const relPath = path.relative(REPO_ROOT, filePath);
-      const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as SidecarTemplate;
+      const raw = readFileSync(filePath, 'utf8');
+      const parsed = JSON.parse(raw) as SidecarTemplate;
 
+      assert.strictEqual(
+        raw.includes('${LANGUAGE_SERVER_EXE}'),
+        false,
+        `${relPath} must not contain legacy \${LANGUAGE_SERVER_EXE} placeholder`,
+      );
       assert.strictEqual(parsed.builtin, 'schedule', `${relPath} must have builtin === "schedule"`);
       assert.strictEqual(
         parsed.restart_policy,
@@ -197,15 +203,15 @@ describe('harness-agnostic automation templates and PR contract', () => {
       );
 
       assert.ok(Array.isArray(parsed.args), `${relPath} must define args array`);
-      assert.strictEqual(parsed.args.length, 7, `${relPath} args must contain 7 elements`);
+      assert.strictEqual(parsed.args.length, 6, `${relPath} args must contain 6 elements`);
       assert.deepStrictEqual(
-        parsed.args.slice(0, 6),
-        ['${CRON}', '${LANGUAGE_SERVER_EXE}', 'agentapi', 'new-conversation', '--model=${MODEL}', '--'],
-        `${relPath} args prefix must match Antigravity schedule invocation`,
+        parsed.args.slice(0, 5),
+        ['${CRON}', 'agentapi', 'new-conversation', '--model=${MODEL}', '--'],
+        `${relPath} args prefix must match Antigravity 2.41.1 schedule invocation`,
       );
       assert.ok(
-        typeof parsed.args[6] === 'string' && parsed.args[6].trim().length > 0,
-        `${relPath} args[6] must be a non-empty prompt string`,
+        typeof parsed.args[5] === 'string' && parsed.args[5].trim().length > 0,
+        `${relPath} args[5] must be a non-empty prompt string`,
       );
 
       const workspaceUris = parsed.agent_permissions?.workspace_uris;
@@ -266,7 +272,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
     const template = readTemplate(
       '.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json',
     );
-    const prompt = template.args?.[6] ?? '';
+    const prompt = template.args?.[5] ?? '';
     const grants = template.agent_permissions?.access_grants ?? [];
 
     const requiredTokens = [
@@ -328,16 +334,12 @@ describe('harness-agnostic automation templates and PR contract', () => {
     const template = readTemplate(
       '.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json',
     );
-    const prompt = template.args?.[6] ?? '';
+    const prompt = template.args?.[5] ?? '';
     const grants = template.agent_permissions?.access_grants ?? [];
 
     const requiredPromptTokens = [
       'without stopping for user input',
       'gh pr create --draft',
-      'TypeName: "self"',
-      'Model: "inherit"',
-      'Workspace: "inherit"',
-      'Phase K Implementation Agent',
       '45s',
       'toolSummary',
       'On push or PR-creation failure',
@@ -348,21 +350,14 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '.gh-commit-body.md',
       'commit -F .gh-commit-body.md',
       'Context:',
-      '## Context (AI Layer & Docs)',
-      '## AI Assistance Disclosure',
+      '.github/PULL_REQUEST_TEMPLATE.md',
+      'Closes #<NUMBER>',
     ] as const;
 
     for (const token of requiredPromptTokens) {
       assert.ok(
         prompt.includes(token),
         `Sidecar 2 prompt must include "${token}"`,
-      );
-    }
-
-    for (const heading of STANDARD_PR_HEADINGS) {
-      assert.ok(
-        prompt.includes(heading),
-        `Sidecar 2 prompt must specify PR body heading "${heading}"`,
       );
     }
 
@@ -421,7 +416,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
     const template = readTemplate(
       '.agents/automations/antigravity/pr-review-and-fix/sidecar.template.json',
     );
-    const prompt = template.args?.[6] ?? '';
+    const prompt = template.args?.[5] ?? '';
     const grants = template.agent_permissions?.access_grants ?? [];
 
     const requiredPromptTokens = [
@@ -435,6 +430,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'outcome=ready',
       'outcome=fixed-ready',
       'outcome=blocked',
+      'docs/REPO_AND_HOSTING_CONFIG.md',
       'gh pr checks',
       'smoke',
       'git fetch origin main',
@@ -809,7 +805,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
     }
   });
 
-  it('sync-automations.ps1 satisfies PowerShell 7 sync, path normalization, missing-exe fail-fast, and backup static contract', () => {
+  it('sync-automations.ps1 satisfies PowerShell 7 sync, path normalization, 3-placeholder expansion, and backup static contract', () => {
     const script = readRepoText('.agents/automations/antigravity/sync-automations.ps1');
 
     const requiredTokens = [
@@ -817,7 +813,6 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '$TargetDir',
       '$ConfigPath',
       '$RepoPath',
-      '$LanguageServerExe',
       '$Sidecar1Model',
       '$Sidecar2Model',
       '$Sidecar3Model',
@@ -825,11 +820,14 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '$SkipEnableInConfig',
       'ToLowerInvariant()',
       'GetUnresolvedProviderPathFromPSPath($TargetDir)',
-      'ANTIGRAVITY_LANGUAGE_SERVER_EXE',
       'ConvertFrom-Json',
       'sidecars-backups',
       'projectId',
       '$automations | ForEach-Object { $_.Id }',
+      '${REPO_PATH}',
+      '${MODEL}',
+      '${CRON}',
+      '\\$\\{(REPO_PATH|MODEL|CRON)\\}',
     ] as const;
 
     for (const token of requiredTokens) {
@@ -839,15 +837,20 @@ describe('harness-agnostic automation templates and PR contract', () => {
       );
     }
 
-    assert.strictEqual(
-      /return\s+['"]agentapi['"]/.test(script),
-      false,
-      'sync-automations.ps1 must throw an actionable error instead of falling back to agentapi',
-    );
-    assert.ok(
-      /throw\s+['"][^'"]*ANTIGRAVITY_LANGUAGE_SERVER_EXE[^'"]*['"]/.test(script),
-      'sync-automations.ps1 Resolve-LanguageServerExe must throw an actionable error referencing ANTIGRAVITY_LANGUAGE_SERVER_EXE',
-    );
+    const forbiddenLegacyTokens = [
+      'Resolve-LanguageServerExe',
+      '$LanguageServerExe',
+      'ANTIGRAVITY_LANGUAGE_SERVER_EXE',
+      'LANGUAGE_SERVER_EXE',
+    ] as const;
+
+    for (const forbidden of forbiddenLegacyTokens) {
+      assert.strictEqual(
+        script.includes(forbidden),
+        false,
+        `sync-automations.ps1 must not include legacy token "${forbidden}"`,
+      );
+    }
   });
 
   it('.github/PULL_REQUEST_TEMPLATE.md aligns with the standardized evidence-first PR Body Contract', () => {
@@ -895,7 +898,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
     );
   });
 
-  it('all automation templates enforce orchestrator-first subagent delegation, bounded handoffs, and role-specific delegation triggers', () => {
+  it('all automation templates include flexible shared preamble, output style, command-line safety rule, and zero legacy placeholder', () => {
     const templatePaths = [
       '.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json',
       '.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json',
@@ -903,18 +906,14 @@ describe('harness-agnostic automation templates and PR contract', () => {
     ] as const;
 
     const sharedPreambleTokens = [
-      'Orchestrator-First & Context Hygiene:',
-      'Subagent Routing & Bounded Handoffs:',
+      'Preamble & Operating Rules:',
       'Output Style:',
-      'TypeName: "research"',
-      'Model: "flash"',
-      'TypeName: "self"',
-      'Model: "inherit"',
-      'never inspect external logs or invent a model ID',
+      'CRITICAL COMMAND-LINE SAFETY RULE:',
     ] as const;
 
     for (const relPath of templatePaths) {
-      const prompt = readTemplate(relPath).args?.[6] ?? '';
+      const raw = readRepoText(relPath);
+      const prompt = readTemplate(relPath).args?.[5] ?? '';
       for (const token of sharedPreambleTokens) {
         assert.ok(
           prompt.includes(token),
@@ -922,28 +921,10 @@ describe('harness-agnostic automation templates and PR contract', () => {
         );
       }
       assert.strictEqual(
-        /use subagents when helpful/i.test(prompt),
+        raw.includes('${LANGUAGE_SERVER_EXE}'),
         false,
-        `${relPath} prompt must not regress to weak "Use subagents when helpful" hedging`,
+        `${relPath} must not regress to legacy \${LANGUAGE_SERVER_EXE}`,
       );
     }
-
-    const sidecar1Prompt = readTemplate(templatePaths[0]).args?.[6] ?? '';
-    assert.ok(
-      sidecar1Prompt.includes('1-2 parallel invoke_subagent calls (TypeName: "research", Model: "flash")'),
-      'Sidecar 1 Step 4 must explicitly trigger parallel research subagents for codebase discovery',
-    );
-
-    const sidecar2Prompt = readTemplate(templatePaths[1]).args?.[6] ?? '';
-    assert.ok(
-      sidecar2Prompt.includes('return only a compact bullet summary'),
-      'Sidecar 2 Step 5 must enforce compact bullet summaries from phase subagents',
-    );
-
-    const sidecar3Prompt = readTemplate(templatePaths[2]).args?.[6] ?? '';
-    assert.ok(
-      sidecar3Prompt.includes('Role: "Fresh-Eyes PR Reviewer"'),
-      'Sidecar 3 Step 4 must delegate read-only diff and changed-file audit to a clean-context reviewer subagent',
-    );
   });
 });
