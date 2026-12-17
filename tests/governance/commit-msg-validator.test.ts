@@ -519,7 +519,7 @@ describe('Layer 1 commit rule docs alignment', () => {
   const readNormalized = (relPath: string): string =>
     readFileSync(resolveRepoPath(relPath), 'utf8').replace(/\r\n/g, '\n');
 
-  it('.agents/commands/commit.md mandates required body, bulleted Context, and git commit -F', () => {
+  it('.agents/commands/commit.md mandates required body, bulleted Context, reserved prefixes, and git commit -F', () => {
     const content = readNormalized('.agents/commands/commit.md');
     assert.strictEqual(
       content.includes('[Optional body'),
@@ -531,6 +531,9 @@ describe('Layer 1 commit rule docs alignment', () => {
       'style:',
       'Pre-1.0',
       'Release-As:',
+      'Reserved / Workflow Commit Prefixes',
+      'fix(review):',
+      'docs(plan):',
       'git commit -F .gh-commit-body.md',
       '--no-verify',
       'validate-commit-msg.mjs',
@@ -543,31 +546,36 @@ describe('Layer 1 commit rule docs alignment', () => {
     }
   });
 
-  it('.gemini/skills/commit/SKILL.md stays synced with .agents/commands/commit.md', () => {
+  it('.gemini/skills/commit/SKILL.md is a thin shim deferring to .agents/commands/commit.md', () => {
     const content = readNormalized('.gemini/skills/commit/SKILL.md');
-    assert.strictEqual(
-      content.includes('[Optional body'),
-      false,
-      '.gemini/skills/commit/SKILL.md must not mark the commit body as optional',
-    );
     for (const required of [
       'name: commit',
-      'ci:',
-      'style:',
-      'Pre-1.0',
-      'Release-As:',
-      'git commit -F .gh-commit-body.md',
+      'description:',
+      '.agents/commands/commit.md',
       'validate-commit-msg.mjs',
-      'Context:\n-',
     ]) {
       assert.ok(
         content.includes(required),
         `.gemini/skills/commit/SKILL.md must include "${required}"`,
       );
     }
+    assert.strictEqual(
+      content.includes('[Optional body'),
+      false,
+      '.gemini/skills/commit/SKILL.md must not mark the commit body as optional',
+    );
+    assert.strictEqual(
+      content.includes('Benchmark example'),
+      false,
+      '.gemini/skills/commit/SKILL.md must not duplicate benchmark prose from .agents/commands/commit.md',
+    );
+    assert.ok(
+      content.split('\n').length <= 35,
+      `.gemini/skills/commit/SKILL.md must remain a thin shim (<= 35 lines), got ${content.split('\n').length}`,
+    );
   });
 
-  it('.claude/references/conventions.md provides ## commit deferring to .agents/commands/commit.md', () => {
+  it('.claude/references/conventions.md provides thin ## commit and ## pr pointers to SSOT', () => {
     const convPath = resolveRepoPath('.claude/references/conventions.md');
     assert.strictEqual(existsSync(convPath), true, 'Expected .claude/references/conventions.md to exist');
 
@@ -575,15 +583,26 @@ describe('Layer 1 commit rule docs alignment', () => {
     for (const required of [
       '## commit',
       '.agents/commands/commit.md',
-      'git commit -F .gh-commit-body.md',
-      'Context:',
       'validate-commit-msg.mjs',
+      '## pr',
+      '.github/PULL_REQUEST_TEMPLATE.md',
+      'docs/agents/planning.md',
     ]) {
       assert.ok(
         content.includes(required),
         `.claude/references/conventions.md must include "${required}"`,
       );
     }
+    assert.strictEqual(
+      content.includes('30 non-whitespace'),
+      false,
+      '.claude/references/conventions.md must not duplicate verbose commit rules',
+    );
+    assert.strictEqual(
+      content.includes('Benchmark example'),
+      false,
+      '.claude/references/conventions.md must not duplicate benchmark prose',
+    );
   });
 
   it('AGENTS.md and docs/AUTOMATION_WORKFLOW.md document all 9 tags, hooks, and sidecar commit -F handoff', () => {

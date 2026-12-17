@@ -54,6 +54,13 @@ Write an atomic commit message with a conventional commit tag:
 - Description: **10–72 characters** (trimmed).
 - **No parenthesized issue/PR references in the subject line** (`(#123)`, `(Closes #48)`, `(Fixes #48)`, `(Resolves #48)`). Move issue references to the body or footer so GitHub squash-merge and `release-please` do not produce duplicate `(#N)` changelog links.
 
+**Reserved / Workflow Commit Prefixes:**
+
+| Workflow | Required Subject Prefix / Format | Notes |
+| --- | --- | --- |
+| Implementation plan (`.agents/plans/issue-<N>-<slug>.md`) | `docs(plan): add implementation plan for issue #<N>` | Issue #61 will update this single row to `chore(plan):` once merged. |
+| PR review remediation (single-pass fix after review) | `fix(review): <concise summary>` | Sidecar 3's Crash Guard (`git log origin/main..HEAD --format=%s`) relies on this literal `fix(review):` prefix. |
+
 **Commit message format (enforced by `.githooks/commit-msg` -> `scripts/validate-commit-msg.mjs`):**
 ```text
 tag(scope): concise description of what changed

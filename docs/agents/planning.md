@@ -44,13 +44,8 @@ Every planning issue must be self-contained so either a human, interactive agent
 - `repo:` **Canonical plan path:** `.agents/plans/issue-<N>-<slug>.md` (overrides generic `.claude/plans/`).
 - `repo:` **Branch naming:** `feat/issue-<N>-<slug>` or `fix/issue-<N>-<slug>`.
 - `repo:` **PR title & linking:** Use `<type>: <concise summary>` for PR titles **without** `(#<N>)` (GitHub squash-merge appends `(#<PR>)` automatically). Put `Closes #<N>` (or `Fixes #<N>`) in the PR/commit **body** so merging closes the issue and unblocks the single-PR pipeline.
-- `repo:` **Validation before PR:** `npx tsc --noEmit --incremental false`, `npm test`, `npm run lint`, and `npm run build` (see `docs/agents/stack.md`).
+- `repo:` **Validation before PR:** `npx tsc --noEmit --incremental false`, `npm test`, `npm run lint`, and `npm run build` (see `docs/agents/testing.md` and `docs/agents/stack.md`).
 - `repo:` **2-Tier Plan Verification Rule:** Every plan in `.agents/plans/issue-<N>-<slug>.md` must split verification into:
   - **Agent-Runnable Verification** — local CLI checks, offline probes, and DevTools checks executed by the implementing agent.
   - **External / Manual Owner Steps** — `Before Merge` / `After Merge` steps (or `None`), carried forward into the PR's `## Manual Owner Actions` section.
-- `repo:` **Standardized Evidence-First PR Body Contract:** [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) is the single source of truth for PR body headings and structure across both human and autonomous PRs. Follow its exact headings while honoring these evidence-first rules:
-  - Link the issue with `Closes #<N>` under `## Linked Issue`.
-  - Include concrete `Context:` bullets under `## Context (AI Layer & Docs)` whenever `AGENTS.md`, `docs/`, or `.agents/` change (so squash-merges preserve `Context:` on `main`), or `- None` otherwise.
-  - Record actual validation commands executed plus concrete pass counts/results (**no** static `- [ ]` CI checkboxes).
-  - Under `## Manual Owner Actions`, carry forward `### Before Merge` and `### After Merge` external steps from the plan (including `pwsh -File .agents/automations/antigravity/sync-automations.ps1` under `### After Merge` whenever `.agents/automations/` changes), or `- None`.
-  - Provide concise, evidence-first AI assistance disclosure (no static `- [ ]` checkboxes).
+- `repo:` **Standardized Evidence-First PR Body Contract:** [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) (including all HTML guidance comments) is the single source of truth for PR body headings, `Closes #<N>` linking, conditional `Context:` bullets, evidence-first validation output, `## Manual Owner Actions`, and `## AI Assistance Disclosure` across both human and autonomous PRs. Do not duplicate or deviate from its structure; CI enforces PR hygiene via `scripts/validate-pr-hygiene.mjs`.

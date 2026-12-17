@@ -38,6 +38,7 @@ Context:
 - None
 
 ### After Merge
+<!-- Required when modifying .agents/automations/**: replace "- None" with `pwsh -File .agents/automations/antigravity/sync-automations.ps1` so local automations are synced after merge. -->
 - None
 
 ## Follow-Up Issues
@@ -48,4 +49,4 @@ Context:
 
 <!-- Evidence-first disclosure (no static checkboxes). -->
 - AI Assistance Used: Yes / No (specify tool/workflow if applicable)
-- Review & Verification: Human-reviewed and verified via local and CI checks
+- Review & Verification: Local and CI checks executed (specify pass status); Human review: Complete / Pending
