@@ -48,11 +48,9 @@ Every planning issue must be self-contained so either a human, interactive agent
 - `repo:` **2-Tier Plan Verification Rule:** Every plan in `.agents/plans/issue-<N>-<slug>.md` must split verification into:
   - **Agent-Runnable Verification** — local CLI checks, offline probes, and DevTools checks executed by the implementing agent.
   - **External / Manual Owner Steps** — `Before Merge` / `After Merge` steps (or `None`), carried forward into the PR's `## Manual Owner Actions` section.
-- `repo:` **Standardized Evidence-First PR Body Contract:** All PRs (human and autonomous, aligned with `.github/PULL_REQUEST_TEMPLATE.md`) use these sections:
-  - `## Summary` — 1–3 concise bullets on what and why.
-  - `## Linked Issue` — `Closes #<N>`.
-  - `## What Changed` — grouped file/behavior bullets.
-  - `## Validation` — evidence-based: actual commands executed plus pass counts/results (**no** static `- [ ]` CI checkboxes).
-  - `## Reviewer Focus (Critical / High)` — conditional: up to 5 concrete `file:line` focus items, or `None`.
-  - `## Manual Owner Actions` — conditional: `Before Merge` and `After Merge` external steps carried over from the plan (including `pwsh -File .agents/automations/antigravity/sync-automations.ps1` whenever `.agents/automations/` changes), or `None`.
-  - `## Follow-Up Issues` — `None` or `#<N>`.
+- `repo:` **Standardized Evidence-First PR Body Contract:** [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) is the single source of truth for PR body headings and structure across both human and autonomous PRs. Follow its exact headings while honoring these evidence-first rules:
+  - Link the issue with `Closes #<N>` under `## Linked Issue`.
+  - Include concrete `Context:` bullets under `## Context (AI Layer & Docs)` whenever `AGENTS.md`, `docs/`, or `.agents/` change (so squash-merges preserve `Context:` on `main`), or `- None` otherwise.
+  - Record actual validation commands executed plus concrete pass counts/results (**no** static `- [ ]` CI checkboxes).
+  - Under `## Manual Owner Actions`, carry forward `### Before Merge` and `### After Merge` external steps from the plan (including `pwsh -File .agents/automations/antigravity/sync-automations.ps1` under `### After Merge` whenever `.agents/automations/` changes), or `- None`.
+  - Provide concise, evidence-first AI assistance disclosure (no static `- [ ]` checkboxes).

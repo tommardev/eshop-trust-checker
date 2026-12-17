@@ -30,13 +30,13 @@ This document is the authoritative live instance-specific operations inventory f
 | **Ruleset Name** | `Protect main` | Active GitHub repository ruleset |
 | **Target Branch** | `~DEFAULT_BRANCH` (`main`) | Protects the default integration branch |
 | **Branch Protections** | Enforced | Block branch deletion; block force-push; require Pull Request before merging (`1` approval, dismiss stale reviews on new push, require conversation resolution); require branches to be up to date before merging |
-| **Required Status Checks (`5`)** | Enforced | `lint` (`.github/workflows/ci.yml`), `typecheck` (`.github/workflows/ci.yml`), `test` (`.github/workflows/ci.yml`), `build` (`.github/workflows/ci.yml`), `Analyze (javascript-typescript)` (`.github/workflows/codeql.yml`) |
+| **Required Status Checks (`6`)** | Enforced | `lint` (`.github/workflows/ci.yml`), `typecheck` (`.github/workflows/ci.yml`), `test` (`.github/workflows/ci.yml`), `build` (`.github/workflows/ci.yml`), `Analyze (javascript-typescript)` (`.github/workflows/codeql.yml`), `PR Hygiene` (`.github/workflows/pr-hygiene.yml`) |
 | **Informational Checks** | Non-required | `smoke` commit status published by `.github/workflows/preview-smoke.yml` is currently informational / non-required |
 | **Admin Bypass** | `RepositoryRole` **Repository Admin** (`actor_id: 5`, `bypass_mode: "always"`) | Keeps solo-maintainer automation (Planner pushes to `main` and verified solo merges) unblocked while gating external contributors |
 
 ### `release-please` `GITHUB_TOKEN` Behavior
 
-`.github/workflows/release-please.yml` runs using the default `GITHUB_TOKEN`. Per GitHub's anti-recursion rule, Pull Requests opened or updated by `GITHUB_TOKEN` do **not** automatically trigger `on: pull_request` workflows (`ci.yml`, `codeql.yml`). To pass required checks on a Release PR, close and reopen the Release PR (or push a human commit to the release branch), or merge via the **Repository Admin** (`actor_id: 5`) bypass once `main` checks are green.
+`.github/workflows/release-please.yml` runs using the default `GITHUB_TOKEN`. Per GitHub's anti-recursion rule, Pull Requests opened or updated by `GITHUB_TOKEN` do **not** automatically trigger `on: pull_request` workflows (`ci.yml`, `codeql.yml`, `pr-hygiene.yml`). To pass required checks on a Release PR, close and reopen the Release PR (or push a human commit to the release branch), or merge via the **Repository Admin** (`actor_id: 5`) bypass once `main` checks are green.
 
 ---
 
@@ -78,7 +78,7 @@ Only the 6 active workflows currently present in `.github/workflows/` are listed
 | [`.github/workflows/preview-smoke.yml`](../.github/workflows/preview-smoke.yml) | `Preview Smoke Check` | `repository_dispatch` (`vercel.deployment.success`), `deployment_status` | `smoke` (commit status) | No (informational) | Post-deploy verification of `GET /` (`200`) and `POST /api/check` SSRF block (`400` JSON) with strict host allowlist |
 | [`.github/workflows/release-please.yml`](../.github/workflows/release-please.yml) | `Release Please` | `push` (`main`), `workflow_dispatch` | `Release Please` | No | Pre-1.0 SemVer Release PR and git tag / GitHub Release automation (`release-please-config.json`) |
 | [`.github/workflows/loc-badge.yml`](../.github/workflows/loc-badge.yml) | `LOC & Agentic Metrics` | `push` & `pull_request` (`main`), `workflow_dispatch` | `Metrics Preview (PR)`, `Publish Metrics Badges` | No (informational) | Zero-dependency SLOC & agentic metrics summary on PRs (`contents: read`) and Shields.io badge JSON publishing to single-commit orphan `badges` branch on `main` (`contents: write`) |
-| [`.github/workflows/pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) | `PR Hygiene` | `pull_request` (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`) | `PR Hygiene` | No (informational) | Draft-PR-compatible Layer-3 PR hygiene check validating Conventional Commit PR titles, PR commit range (`validate-commit-msg.mjs`), PR-body `Context:` preservation, and Pre-1.0 manual version/changelog guards |
+| [`.github/workflows/pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) | `PR Hygiene` | `pull_request` (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`) | `PR Hygiene` | Yes (`1` check) | Draft-PR-compatible Layer-3 PR hygiene check validating Conventional Commit PR titles, PR commit range (`validate-commit-msg.mjs`), PR-body `Context:` preservation, and Pre-1.0 manual version/changelog guards |
 
 ---
 

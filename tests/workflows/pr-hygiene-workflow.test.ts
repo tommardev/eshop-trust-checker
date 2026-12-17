@@ -217,8 +217,31 @@ describe('.github/workflows/pr-hygiene.yml contract', () => {
     );
   });
 
-  it('keeps docs/REPO_AND_HOSTING_CONFIG.md Section 5 Active Workflows Inventory in sync', () => {
+  it('keeps docs/REPO_AND_HOSTING_CONFIG.md Section 2 and Section 5 in sync with PR Hygiene required status', () => {
     const hostingConfig = readRepoText('docs/REPO_AND_HOSTING_CONFIG.md');
+
+    const section2Index = hostingConfig.indexOf('## 2. Branch Ruleset (Protect main)');
+    const section3Index = hostingConfig.indexOf('## 3.');
+    assert.notStrictEqual(
+      section2Index,
+      -1,
+      'docs/REPO_AND_HOSTING_CONFIG.md must contain Section 2 Branch Ruleset (Protect main)',
+    );
+    assert.ok(
+      section3Index > section2Index,
+      'docs/REPO_AND_HOSTING_CONFIG.md must contain Section 3 after Section 2',
+    );
+
+    const section2Text = hostingConfig.slice(section2Index, section3Index);
+    assert.ok(
+      section2Text.includes('Required Status Checks (`6`)'),
+      'Section 2 Branch Ruleset must list Required Status Checks (`6`)',
+    );
+    assert.ok(
+      section2Text.includes('PR Hygiene'),
+      'Section 2 Branch Ruleset must list PR Hygiene as a required status check',
+    );
+
     const section5Index = hostingConfig.indexOf('## 5. Active Workflows Inventory');
     assert.notStrictEqual(
       section5Index,
@@ -234,6 +257,24 @@ describe('.github/workflows/pr-hygiene.yml contract', () => {
     assert.ok(
       section5Text.includes('PR Hygiene'),
       'Section 5 Active Workflows Inventory must list workflow name PR Hygiene',
+    );
+
+    const prHygieneRow = splitLines(section5Text).find((line) =>
+      line.includes('.github/workflows/pr-hygiene.yml'),
+    );
+    assert.ok(
+      prHygieneRow,
+      'Section 5 Active Workflows Inventory must have a table row for .github/workflows/pr-hygiene.yml',
+    );
+    assert.match(
+      prHygieneRow,
+      /\|\s*Yes\b/i,
+      'Section 5 pr-hygiene.yml row must mark PR Hygiene as required on main (Yes)',
+    );
+    assert.strictEqual(
+      prHygieneRow.includes('No (informational)'),
+      false,
+      'Section 5 pr-hygiene.yml row must not mark PR Hygiene as No (informational)',
     );
   });
 });

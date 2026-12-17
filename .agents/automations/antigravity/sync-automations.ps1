@@ -5,7 +5,6 @@ param(
     [string]$TargetDir = (Join-Path $HOME '.gemini' 'config' 'sidecars'),
     [string]$ConfigPath = (Join-Path $HOME '.gemini' 'config' 'config.json'),
     [string]$RepoPath = '',
-    [string]$LanguageServerExe = '',
     [string]$Sidecar1Model = 'gemini-4-neon-high',
     [string]$Sidecar2Model = 'gemini-4-neon-medium',
     [string]$Sidecar3Model = 'gemini-4-neon-high',
@@ -50,7 +49,7 @@ function Expand-TemplatePlaceholders {
         foreach ($key in $Replacements.Keys) {
             $result = $result.Replace($key, [string]$Replacements[$key])
         }
-        if ($result -match '\$\{(REPO_PATH|LANGUAGE_SERVER_EXE|MODEL|CRON)\}') {
+        if ($result -match '\$\{(REPO_PATH|MODEL|CRON)\}') {
             throw "Unexpanded placeholder found after rendering: $($Matches[0])"
         }
         return $result
@@ -101,36 +100,7 @@ function Resolve-NormalizedRepoPath {
     return $normalized
 }
 
-function Resolve-LanguageServerExe {
-    param([string]$InputExe)
-
-    if (-not [string]::IsNullOrWhiteSpace($InputExe)) {
-        return $InputExe
-    }
-
-    if (-not [string]::IsNullOrWhiteSpace($env:ANTIGRAVITY_LANGUAGE_SERVER_EXE)) {
-        return $env:ANTIGRAVITY_LANGUAGE_SERVER_EXE
-    }
-
-    if (-not [string]::IsNullOrWhiteSpace($env:LOCALAPPDATA)) {
-        $localAppCandidate = Join-Path $env:LOCALAPPDATA 'Programs' 'Antigravity' 'resources' 'bin' 'language_server.exe'
-        if (Test-Path -LiteralPath $localAppCandidate) {
-            return $localAppCandidate
-        }
-    }
-
-    if (-not [string]::IsNullOrWhiteSpace($HOME)) {
-        $homeCandidate = Join-Path $HOME 'AppData' 'Local' 'Programs' 'Antigravity' 'resources' 'bin' 'language_server.exe'
-        if (Test-Path -LiteralPath $homeCandidate) {
-            return $homeCandidate
-        }
-    }
-
-    throw 'Unable to locate Antigravity language_server.exe automatically. Pass -LanguageServerExe <path> or set the ANTIGRAVITY_LANGUAGE_SERVER_EXE environment variable.'
-}
-
 $normalizedRepoPath = Resolve-NormalizedRepoPath -InputRepoPath $RepoPath
-$resolvedLanguageServerExe = Resolve-LanguageServerExe -InputExe $LanguageServerExe
 
 $automations = @(
     @{
@@ -189,10 +159,9 @@ foreach ($auto in $automations) {
 
     $templateObj = Get-Content -LiteralPath $templatePath -Raw | ConvertFrom-Json
     $replacements = @{
-        '${REPO_PATH}'           = $normalizedRepoPath
-        '${LANGUAGE_SERVER_EXE}' = $resolvedLanguageServerExe
-        '${MODEL}'               = $auto.Model
-        '${CRON}'                = $auto.Cron
+        '${REPO_PATH}' = $normalizedRepoPath
+        '${MODEL}'     = $auto.Model
+        '${CRON}'      = $auto.Cron
     }
 
     $renderedObj = Expand-TemplatePlaceholders -Node $templateObj -Replacements $replacements
