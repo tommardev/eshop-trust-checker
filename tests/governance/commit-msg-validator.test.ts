@@ -256,7 +256,7 @@ describe('validateCommitMessage rules and edge cases', () => {
     }
   });
 
-  it('enforces subject hygiene while allowing Sidecar 1 unparenthesized issue #N references', () => {
+  it('enforces subject hygiene while allowing Issue Planner unparenthesized issue #N references', () => {
     const forbiddenSubjects = [
       'feat: add commit hook guard (#123)',
       'fix: enforce commit rules (Closes #48)',
@@ -270,18 +270,18 @@ describe('validateCommitMessage rules and edge cases', () => {
       assert.ok(result.errors.some((err) => err.includes('Subject hygiene')));
     }
 
-    const sidecar1Valid = validateCommitMessage({
+    const plannerValid = validateCommitMessage({
       message: [
         'docs(plan): add implementation plan for issue #48',
         '',
-        'Add concrete implementation plan covering commit-msg hook, rules sync, and sidecar -F handoff.',
+        'Add concrete implementation plan covering commit-msg hook, rules sync, and automation -F handoff.',
         '',
         'Context:',
         '- Added .agents/plans/issue-48-commit-hygiene-context-and-sidecar-handoff.md',
       ].join('\n'),
       stagedFiles: ['.agents/plans/issue-48-commit-hygiene-context-and-sidecar-handoff.md'],
     });
-    assert.deepStrictEqual(sidecar1Valid, { ok: true, errors: [], exempt: false });
+    assert.deepStrictEqual(plannerValid, { ok: true, errors: [], exempt: false });
   });
 
   it('enforces Pre-1.0 SemVer safety by default and unlocks with allowReleaseDirective', () => {
@@ -605,7 +605,7 @@ describe('Layer 1 commit rule docs alignment', () => {
     );
   });
 
-  it('AGENTS.md and docs/AUTOMATION_WORKFLOW.md document all 9 tags, hooks, and sidecar commit -F handoff', () => {
+  it('AGENTS.md and docs/AUTOMATION_WORKFLOW.md document all 9 tags, hooks, and automation commit -F handoff', () => {
     const agents = readNormalized('AGENTS.md');
     for (const required of [
       'npm run hooks:install',

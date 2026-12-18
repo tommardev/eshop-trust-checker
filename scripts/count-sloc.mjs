@@ -46,7 +46,7 @@ const MARKDOWN_EXT_REGEX = /\.md$/i;
 const AGENT_FILE_REGEX = /^\.agents\/agents\/[^/]+\.md$/i;
 const COMMAND_FILE_REGEX = /^\.agents\/commands\/[^/]+\.md$/i;
 const DOC_HELPER_FILE_REGEX = /^docs\/agents\/[^/]+\.md$/i;
-const AUTOMATION_TEMPLATE_REGEX = /^\.agents\/automations\/.+sidecar\.template\.json$/i;
+const AUTOMATION_TEMPLATE_REGEX = /^\.agents\/automations\/.+automation\.template\.json$/i;
 const PLAN_FILE_REGEX = /^\.agents\/plans\/issue-\d+-.*\.md$/i;
 
 const REGEX_PRECEDING_KEYWORDS = new Set([

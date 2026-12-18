@@ -289,7 +289,7 @@ describe('count-sloc metrics computation, agentic layer, and Shields.io payloads
       '.agents/agents/reviewer.md': '# Reviewer\n',
       '.agents/commands/commit.md': '# Commit\n',
       'docs/agents/testing.md': '# Testing\n',
-      '.agents/automations/antigravity/daily.sidecar.template.json': '{}\n',
+      '.agents/automations/antigravity/automation-daily/automation.template.json': '{}\n',
       '.agents/plans/issue-49-demo.md': '# Plan\n',
       'package-lock.json': '{\n  "lockfileVersion": 3,\n  "packages": {}\n}\n',
       'skills-lock.json': JSON.stringify({ version: 2, skills: { s1: {}, s2: {}, s3: {} } }, null, 2),
@@ -353,6 +353,19 @@ describe('count-sloc metrics computation, agentic layer, and Shields.io payloads
 
     const missing = countAgenticLayer({ files: [], skillsLockContent: null });
     assert.strictEqual(missing.pinnedSkills, 0);
+  });
+
+  it('counts automation.template.json as automations while keeping runbooks in docsAgents and ignoring legacy sidecar.template.json', () => {
+    const fileContents: Record<string, string> = {
+      '.agents/automations/antigravity/automation-issue-planner/automation.template.json': '{}\n',
+      '.agents/automations/antigravity/legacy/sidecar.template.json': '{}\n',
+      '.agents/automations/runbooks/_shared.md': '# Shared Runbook\n',
+      '.agents/automations/runbooks/issue-planner.md': '# Issue Planner\n',
+    };
+
+    const metrics = computeMetrics({ fileContents });
+    assert.strictEqual(metrics.categories.docsAgents.files, 4);
+    assert.strictEqual(metrics.agenticLayer.automations, 1);
   });
 
   it('produces deterministic live repository metrics and valid Shields.io payloads', () => {

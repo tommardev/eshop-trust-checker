@@ -2,7 +2,7 @@
 # Validates Conventional Commit PR titles, non-merge commit messages in the PR
 # range (reusing scripts/validate-commit-msg.mjs), PR-body Context: preservation
 # when AGENTS.md / docs/ / .agents/ change, and Pre-1.0 manual version /
-# changelog guards. Runs on Draft PRs so Sidecar 2/3 can verify checks early.
+# changelog guards. Runs on Draft PRs so Issue Implementer and PR Review & Fix automations can verify checks early.
 name: PR Hygiene
 
 on:

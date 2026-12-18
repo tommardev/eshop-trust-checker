@@ -5,18 +5,18 @@ import path from 'node:path';
 
 import { REPO_ROOT, readRepoText, resolveRepoPath } from '../helpers/workflow-yaml.ts';
 
-interface SidecarAgentPermissions {
+interface AutomationAgentPermissions {
   workspace_uris?: string[];
   access_grants?: string[];
 }
 
-interface SidecarTemplate {
+interface AutomationTemplate {
   builtin?: string;
   restart_policy?: string;
   args?: string[];
   description?: string;
   display_name?: string;
-  agent_permissions?: SidecarAgentPermissions;
+  agent_permissions?: AutomationAgentPermissions;
 }
 
 const AUTOMATIONS_ROOT = resolveRepoPath('.agents/automations');
@@ -24,11 +24,31 @@ const ANTIGRAVITY_ROOT = path.resolve(AUTOMATIONS_ROOT, 'antigravity');
 
 const EXPECTED_AUTOMATION_FILES = [
   '.agents/automations/README.md',
+  '.agents/automations/runbooks/_shared.md',
+  '.agents/automations/runbooks/issue-planner.md',
+  '.agents/automations/runbooks/issue-implementer.md',
+  '.agents/automations/runbooks/pr-review-and-fix.md',
   '.agents/automations/antigravity/sync-automations.ps1',
-  '.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json',
-  '.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json',
-  '.agents/automations/antigravity/pr-review-and-fix/sidecar.template.json',
+  '.agents/automations/antigravity/automation-issue-planner/automation.template.json',
+  '.agents/automations/antigravity/automation-issue-implementer/automation.template.json',
+  '.agents/automations/antigravity/automation-pr-review-and-fix/automation.template.json',
 ] as const;
+
+const RUNBOOK_FILES = [
+  '.agents/automations/runbooks/_shared.md',
+  '.agents/automations/runbooks/issue-planner.md',
+  '.agents/automations/runbooks/issue-implementer.md',
+  '.agents/automations/runbooks/pr-review-and-fix.md',
+] as const;
+
+const EXPECTED_DISPLAY_NAMES: Record<string, string> = {
+  '.agents/automations/antigravity/automation-issue-planner/automation.template.json':
+    'Automation: Issue Planner',
+  '.agents/automations/antigravity/automation-issue-implementer/automation.template.json':
+    'Automation: Issue Implementer',
+  '.agents/automations/antigravity/automation-pr-review-and-fix/automation.template.json':
+    'Automation: PR Review & Fix',
+};
 
 const STANDARD_PR_HEADINGS = [
   '## Summary',
@@ -53,8 +73,8 @@ const DOC_FORBIDDEN_PERSONAL_PATH_PATTERNS = [
   /(?<![A-Za-z])[A-Za-z]:[\\/](?!Users[\\/]<)/i,
 ] as const;
 
-function readTemplate(relativePath: string): SidecarTemplate {
-  return JSON.parse(readRepoText(relativePath)) as SidecarTemplate;
+function readTemplate(relativePath: string): AutomationTemplate {
+  return JSON.parse(readRepoText(relativePath)) as AutomationTemplate;
 }
 
 function findTemplateFiles(dir: string): string[] {
@@ -150,8 +170,59 @@ function matchesAnyGrant(grants: string[], commandLine: string): boolean {
   return grants.some((grant) => matchesGrantBothSemantics(grant, commandLine));
 }
 
-describe('harness-agnostic automation templates and PR contract', () => {
-  it('expected .agents/automations/ files exist and no stray sidecar.json exists under antigravity/', () => {
+function assertThinTriggerContract(
+  template: AutomationTemplate,
+  roleLabel: string,
+  expectedRunbookFile: string,
+): void {
+  const prompt = template.args?.[5] ?? '';
+  assert.ok(
+    prompt.length > 0 && prompt.length <= 1200,
+    `${roleLabel} thin trigger must be non-empty and <= 1200 chars (got ${prompt.length})`,
+  );
+  assert.ok(
+    prompt.includes('read_file'),
+    `${roleLabel} thin trigger must instruct read_file`,
+  );
+  assert.ok(
+    prompt.includes('${REPO_PATH}/.agents/automations/runbooks/_shared.md'),
+    `${roleLabel} thin trigger must point to \${REPO_PATH}/.agents/automations/runbooks/_shared.md`,
+  );
+  assert.ok(
+    prompt.includes(`\${REPO_PATH}/.agents/automations/runbooks/${expectedRunbookFile}`),
+    `${roleLabel} thin trigger must point to \${REPO_PATH}/.agents/automations/runbooks/${expectedRunbookFile}`,
+  );
+  assert.ok(
+    /always from \$\{REPO_PATH\},\s*never from a PR worktree/i.test(prompt),
+    `${roleLabel} thin trigger must enforce trusted-root read from \${REPO_PATH}, never from a PR worktree`,
+  );
+  assert.ok(
+    prompt.includes('CRITICAL COMMAND-LINE SAFETY RULE'),
+    `${roleLabel} thin trigger must include CRITICAL COMMAND-LINE SAFETY RULE`,
+  );
+  assert.ok(
+    prompt.includes('without stopping for user input'),
+    `${roleLabel} thin trigger must include "without stopping for user input"`,
+  );
+  assert.strictEqual(
+    /sidecar/i.test(prompt),
+    false,
+    `${roleLabel} thin trigger must not contain sidecar wording`,
+  );
+  assert.strictEqual(
+    /sidecar/i.test(template.display_name ?? ''),
+    false,
+    `${roleLabel} display_name must not contain sidecar wording`,
+  );
+  assert.strictEqual(
+    /sidecar/i.test(template.description ?? ''),
+    false,
+    `${roleLabel} description must not contain sidecar wording`,
+  );
+}
+
+describe('harness-agnostic automation templates, runbooks, and PR contract', () => {
+  it('expected .agents/automations/ files exist and no stray sidecar.json or legacy sidecar.template.json exists under antigravity/', () => {
     for (const file of EXPECTED_AUTOMATION_FILES) {
       assert.strictEqual(
         existsSync(resolveRepoPath(file)),
@@ -160,28 +231,43 @@ describe('harness-agnostic automation templates and PR contract', () => {
       );
     }
 
-    const straySidecars = findFilesNamed(ANTIGRAVITY_ROOT, 'sidecar.json').map((filePath) =>
+    const strayRenderedConfigs = findFilesNamed(ANTIGRAVITY_ROOT, 'sidecar.json').map((filePath) =>
       path.relative(REPO_ROOT, filePath),
     );
     assert.deepStrictEqual(
-      straySidecars,
+      strayRenderedConfigs,
       [],
-      `Expected zero rendered sidecar.json files under .agents/automations/antigravity/, found: ${straySidecars.join(', ')}`,
+      `Expected zero rendered sidecar.json files under .agents/automations/antigravity/, found: ${strayRenderedConfigs.join(', ')}`,
+    );
+
+    const legacySidecarTemplates = findFilesNamed(ANTIGRAVITY_ROOT, 'sidecar.template.json').map(
+      (filePath) => path.relative(REPO_ROOT, filePath),
+    );
+    assert.deepStrictEqual(
+      legacySidecarTemplates,
+      [],
+      `Expected zero legacy sidecar.template.json files under .agents/automations/antigravity/, found: ${legacySidecarTemplates.join(', ')}`,
     );
   });
 
-  it('every .agents/automations/antigravity/**/*.template.json parses as valid JSON and follows Antigravity schedule schema', () => {
+  it('every .agents/automations/antigravity/**/automation.template.json parses as valid JSON and follows Antigravity schedule schema', () => {
     const templateFiles = findTemplateFiles(ANTIGRAVITY_ROOT);
-    assert.ok(
-      templateFiles.length >= 3,
-      `Expected at least 3 template files under .agents/automations/, found ${templateFiles.length}`,
+    assert.strictEqual(
+      templateFiles.length,
+      3,
+      `Expected exactly 3 automation template files under .agents/automations/antigravity/, found ${templateFiles.length}`,
     );
 
     for (const filePath of templateFiles) {
-      const relPath = path.relative(REPO_ROOT, filePath);
+      const relPath = path.relative(REPO_ROOT, filePath).replace(/\\/g, '/');
       const raw = readFileSync(filePath, 'utf8');
-      const parsed = JSON.parse(raw) as SidecarTemplate;
+      const parsed = JSON.parse(raw) as AutomationTemplate;
 
+      assert.strictEqual(
+        path.basename(filePath),
+        'automation.template.json',
+        `${relPath} must use filename automation.template.json`,
+      );
       assert.strictEqual(
         raw.includes('${LANGUAGE_SERVER_EXE}'),
         false,
@@ -193,9 +279,10 @@ describe('harness-agnostic automation templates and PR contract', () => {
         'always',
         `${relPath} must have restart_policy === "always"`,
       );
-      assert.ok(
-        typeof parsed.display_name === 'string' && parsed.display_name.trim().length > 0,
-        `${relPath} must have a non-empty display_name`,
+      assert.strictEqual(
+        parsed.display_name,
+        EXPECTED_DISPLAY_NAMES[relPath],
+        `${relPath} display_name must match "${EXPECTED_DISPLAY_NAMES[relPath]}"`,
       );
       assert.ok(
         typeof parsed.description === 'string' && parsed.description.trim().length > 0,
@@ -228,12 +315,12 @@ describe('harness-agnostic automation templates and PR contract', () => {
     }
   });
 
-  it('maintains strict sanitization hygiene with zero personal paths or projectId', () => {
+  it('maintains strict sanitization hygiene with zero personal paths or projectId across templates, runbooks, docs, and sync script', () => {
     const templateFiles = findTemplateFiles(ANTIGRAVITY_ROOT);
-    assert.ok(templateFiles.length >= 3, 'Expected at least 3 templates to audit for sanitization');
+    assert.strictEqual(templateFiles.length, 3, 'Expected 3 templates to audit for sanitization');
 
     for (const filePath of templateFiles) {
-      const relPath = path.relative(REPO_ROOT, filePath);
+      const relPath = path.relative(REPO_ROOT, filePath).replace(/\\/g, '/');
       const raw = readFileSync(filePath, 'utf8');
 
       for (const pattern of TEMPLATE_FORBIDDEN_PATH_PATTERNS) {
@@ -241,6 +328,23 @@ describe('harness-agnostic automation templates and PR contract', () => {
           pattern.test(raw),
           false,
           `${relPath} must not contain hardcoded OS/personal path matching ${pattern}`,
+        );
+      }
+
+      assert.strictEqual(
+        /projectId/i.test(raw),
+        false,
+        `${relPath} must not contain any projectId value or reference`,
+      );
+    }
+
+    for (const relPath of RUNBOOK_FILES) {
+      const raw = readRepoText(relPath);
+      for (const pattern of [...TEMPLATE_FORBIDDEN_PATH_PATTERNS, ...DOC_FORBIDDEN_PERSONAL_PATH_PATTERNS]) {
+        assert.strictEqual(
+          pattern.test(raw),
+          false,
+          `${relPath} must not contain hardcoded personal username or local OS path matching ${pattern}`,
         );
       }
 
@@ -268,14 +372,18 @@ describe('harness-agnostic automation templates and PR contract', () => {
     }
   });
 
-  it('Sidecar 1 (github-issue-implementation-plan-generator) enforces 2-tier verification, dirty-tree stop, offline testing, and scoped grants', () => {
+  it('Issue Planner (automation-issue-planner) uses a thin trigger and runbook enforcing 2-tier verification, dirty-tree stop, offline testing, and scoped grants', () => {
     const template = readTemplate(
-      '.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json',
+      '.agents/automations/antigravity/automation-issue-planner/automation.template.json',
     );
-    const prompt = template.args?.[5] ?? '';
+    assertThinTriggerContract(template, 'Issue Planner', 'issue-planner.md');
+
+    const sharedRunbook = readRepoText('.agents/automations/runbooks/_shared.md');
+    const plannerRunbook = readRepoText('.agents/automations/runbooks/issue-planner.md');
+    const combinedPlanner = `${sharedRunbook}\n${plannerRunbook}`;
     const grants = template.agent_permissions?.access_grants ?? [];
 
-    const requiredTokens = [
+    const requiredRunbookTokens = [
       'without stopping for user input',
       'git symbolic-ref --short HEAD',
       'git status -s',
@@ -295,52 +403,61 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '.agents/commands/commit.md',
     ] as const;
 
-    for (const token of requiredTokens) {
+    for (const token of requiredRunbookTokens) {
       assert.ok(
-        prompt.includes(token),
-        `Sidecar 1 prompt must include "${token}"`,
+        combinedPlanner.includes(token),
+        `Issue Planner runbooks must include "${token}"`,
       );
     }
 
     assert.strictEqual(
-      prompt.includes('WhoisChecker'),
+      plannerRunbook.includes('WhoisChecker'),
       false,
-      'Sidecar 1 prompt must point to docs/agents/testing.md instead of duplicating the offline mock class list',
+      'Issue Planner runbook must point to docs/agents/testing.md instead of duplicating the offline mock class list',
+    );
+    assert.strictEqual(
+      /sidecar/i.test(plannerRunbook),
+      false,
+      'Issue Planner runbook must not contain sidecar wording',
     );
 
     assert.strictEqual(
       grants.includes('command(gh api)'),
       false,
-      'Sidecar 1 access_grants must not include unused command(gh api)',
+      'Issue Planner access_grants must not include unused command(gh api)',
     );
     assert.strictEqual(
       grants.includes('command(git commit)'),
       false,
-      'Sidecar 1 access_grants must not include bare command(git commit)',
+      'Issue Planner access_grants must not include bare command(git commit)',
     );
     assert.ok(
       grants.includes('command(regex:git commit -F \\.agents/plans/\\.gh-commit-body\\.md)'),
-      'Sidecar 1 access_grants must include command(regex:git commit -F \\.agents/plans/\\.gh-commit-body\\.md)',
+      'Issue Planner access_grants must include command(regex:git commit -F \\.agents/plans/\\.gh-commit-body\\.md)',
     );
     assert.strictEqual(
       grants.includes('command(git push)'),
       false,
-      'Sidecar 1 access_grants must not include bare command(git push)',
+      'Issue Planner access_grants must not include bare command(git push)',
     );
     assert.ok(
       grants.includes('command(regex:git push origin main)'),
-      'Sidecar 1 access_grants must include command(regex:git push origin main)',
+      'Issue Planner access_grants must include command(regex:git push origin main)',
     );
   });
 
-  it('Sidecar 2 (plan-ready-issue-implementer) opens Draft PRs with standardized PR body, failure cleanup, and least-privilege grants', () => {
+  it('Issue Implementer (automation-issue-implementer) uses a thin trigger and runbook opening Draft PRs with standardized PR body, failure cleanup, and least-privilege grants', () => {
     const template = readTemplate(
-      '.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json',
+      '.agents/automations/antigravity/automation-issue-implementer/automation.template.json',
     );
-    const prompt = template.args?.[5] ?? '';
+    assertThinTriggerContract(template, 'Issue Implementer', 'issue-implementer.md');
+
+    const sharedRunbook = readRepoText('.agents/automations/runbooks/_shared.md');
+    const implementerRunbook = readRepoText('.agents/automations/runbooks/issue-implementer.md');
+    const combinedImplementer = `${sharedRunbook}\n${implementerRunbook}`;
     const grants = template.agent_permissions?.access_grants ?? [];
 
-    const requiredPromptTokens = [
+    const requiredRunbookTokens = [
       'without stopping for user input',
       'gh pr create --draft',
       '45s',
@@ -358,27 +475,32 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '## AI Assistance Disclosure',
     ] as const;
 
-    for (const token of requiredPromptTokens) {
+    for (const token of requiredRunbookTokens) {
       assert.ok(
-        prompt.includes(token),
-        `Sidecar 2 prompt must include "${token}"`,
+        combinedImplementer.includes(token),
+        `Issue Implementer runbooks must include "${token}"`,
       );
     }
 
     assert.strictEqual(
-      prompt.includes('WhoisChecker'),
+      implementerRunbook.includes('WhoisChecker'),
       false,
-      'Sidecar 2 prompt must point to docs/agents/testing.md instead of duplicating the offline mock class list',
+      'Issue Implementer runbook must point to docs/agents/testing.md instead of duplicating the offline mock class list',
     );
     assert.strictEqual(
-      prompt.includes('sync-automations.ps1'),
+      implementerRunbook.includes('sync-automations.ps1'),
       false,
-      'Sidecar 2 prompt must delegate After Merge sync-automations.ps1 guidance to .github/PULL_REQUEST_TEMPLATE.md',
+      'Issue Implementer runbook must delegate After Merge sync-automations.ps1 guidance to .github/PULL_REQUEST_TEMPLATE.md',
+    );
+    assert.strictEqual(
+      /sidecar/i.test(implementerRunbook),
+      false,
+      'Issue Implementer runbook must not contain sidecar wording',
     );
 
     assert.ok(
-      /do not run piv-review-changes/i.test(prompt),
-      'Sidecar 2 prompt must explicitly avoid running piv-review-changes',
+      /do not run piv-review-changes/i.test(implementerRunbook),
+      'Issue Implementer runbook must explicitly avoid running piv-review-changes',
     );
 
     assert.ok(
@@ -388,11 +510,11 @@ describe('harness-agnostic automation templates and PR contract', () => {
           g.includes('(?:feat|fix)/issue-') &&
           g.includes('worktrees/issue-[0-9]+-[A-Za-z0-9._-]+/\\.gh-pr-body\\.md'),
       ),
-      'Sidecar 2 access_grants must include a --draft + branch-scoped + worktree .gh-pr-body.md regex grant for gh pr create',
+      'Issue Implementer access_grants must include a --draft + branch-scoped + worktree .gh-pr-body.md regex grant for gh pr create',
     );
     assert.ok(
       grants.some((g) => g.includes('git push') && g.includes('(?:feat|fix)/issue-')),
-      'Sidecar 2 access_grants must include a branch-scoped (?:feat|fix)/issue- regex grant for git push',
+      'Issue Implementer access_grants must include a branch-scoped (?:feat|fix)/issue- regex grant for git push',
     );
     assert.ok(
       grants.some(
@@ -400,13 +522,13 @@ describe('harness-agnostic automation templates and PR contract', () => {
           g.startsWith('command(regex:') &&
           g.includes('git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+'),
       ),
-      'Sidecar 2 access_grants must include worktrees/issue-*-scoped git -C regex grants',
+      'Issue Implementer access_grants must include worktrees/issue-*-scoped git -C regex grants',
     );
     assert.ok(
       grants.some((g) =>
         g.includes('git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ commit -F \\.gh-commit-body\\.md'),
       ),
-      'Sidecar 2 access_grants must include worktree-scoped commit -F .gh-commit-body.md regex grant',
+      'Issue Implementer access_grants must include worktree-scoped commit -F .gh-commit-body.md regex grant',
     );
 
     const forbiddenExactGrants = [
@@ -422,24 +544,29 @@ describe('harness-agnostic automation templates and PR contract', () => {
       assert.strictEqual(
         grants.includes(forbidden),
         false,
-        `Sidecar 2 access_grants must not include overly broad grant "${forbidden}"`,
+        `Issue Implementer access_grants must not include overly broad grant "${forbidden}"`,
       );
     }
   });
 
-  it('Sidecar 3 (pr-review-and-fix) enforces Draft-PR review contract, Crash Guard, conflict fail-closed, and strict least-privilege grants', () => {
+  it('PR Review & Fix (automation-pr-review-and-fix) uses a thin trigger and runbook enforcing Draft-PR review contract, dual-marker check, Crash Guard, conflict fail-closed, and strict least-privilege grants', () => {
     const template = readTemplate(
-      '.agents/automations/antigravity/pr-review-and-fix/sidecar.template.json',
+      '.agents/automations/antigravity/automation-pr-review-and-fix/automation.template.json',
     );
-    const prompt = template.args?.[5] ?? '';
+    assertThinTriggerContract(template, 'PR Review & Fix', 'pr-review-and-fix.md');
+
+    const sharedRunbook = readRepoText('.agents/automations/runbooks/_shared.md');
+    const reviewerRunbook = readRepoText('.agents/automations/runbooks/pr-review-and-fix.md');
+    const combinedReviewer = `${sharedRunbook}\n${reviewerRunbook}`;
     const grants = template.agent_permissions?.access_grants ?? [];
 
-    const requiredPromptTokens = [
+    const requiredRunbookTokens = [
       'without stopping for user input',
       'isDraft',
       'implemented',
       'UNKNOWN',
       'CONFLICTING',
+      '<!-- automation-review-v1:',
       '<!-- sidecar-review-v1:',
       'pass=1 outcome=',
       'outcome=ready',
@@ -469,46 +596,51 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'gh pr ready',
     ] as const;
 
-    for (const token of requiredPromptTokens) {
+    for (const token of requiredRunbookTokens) {
       assert.ok(
-        prompt.includes(token),
-        `Sidecar 3 prompt must include "${token}"`,
+        combinedReviewer.includes(token),
+        `PR Review & Fix runbooks must include "${token}"`,
       );
     }
 
     assert.strictEqual(
-      prompt.includes('WhoisChecker'),
+      reviewerRunbook.includes('WhoisChecker'),
       false,
-      'Sidecar 3 prompt must point to docs/agents/testing.md instead of duplicating the offline mock class list',
+      'PR Review & Fix runbook must point to docs/agents/testing.md instead of duplicating the offline mock class list',
+    );
+    assert.strictEqual(
+      /sidecar/i.test(reviewerRunbook.replace(/<!-- sidecar-review-v1:/g, '')),
+      false,
+      'PR Review & Fix runbook must not contain stray sidecar references outside legacy <!-- sidecar-review-v1: read guard',
     );
 
     assert.ok(
-      /never\b[^.]*gh pr checkout/i.test(prompt),
-      'Sidecar 3 prompt must explicitly forbid gh pr checkout',
+      /never\b[^.]*gh pr checkout/i.test(reviewerRunbook),
+      'PR Review & Fix runbook must explicitly forbid gh pr checkout',
     );
     assert.ok(
-      /never\b[^.]*\.claude\/code-reviews\//i.test(prompt),
-      'Sidecar 3 prompt must explicitly forbid writing .claude/code-reviews/',
+      /never\b[^.]*\.claude\/code-reviews\//i.test(reviewerRunbook),
+      'PR Review & Fix runbook must explicitly forbid writing .claude/code-reviews/',
     );
     assert.ok(
-      /never\b[^.]*gh pr review/i.test(prompt),
-      'Sidecar 3 prompt must explicitly forbid gh pr review',
+      /never\b[^.]*gh pr review/i.test(reviewerRunbook),
+      'PR Review & Fix runbook must explicitly forbid gh pr review',
     );
     assert.ok(
-      /never\b[^.]*gh pr merge/i.test(prompt),
-      'Sidecar 3 prompt must explicitly forbid gh pr merge',
+      /never\b[^.]*gh pr merge/i.test(reviewerRunbook),
+      'PR Review & Fix runbook must explicitly forbid gh pr merge',
     );
     assert.ok(
-      /never\b[^.]*gh issue create/i.test(prompt),
-      'Sidecar 3 prompt must explicitly forbid gh issue create',
+      /never\b[^.]*gh issue create/i.test(reviewerRunbook),
+      'PR Review & Fix runbook must explicitly forbid gh issue create',
     );
     assert.ok(
-      /never\b[^.]*gh label create/i.test(prompt),
-      'Sidecar 3 prompt must explicitly forbid gh label create',
+      /never\b[^.]*gh label create/i.test(reviewerRunbook),
+      'PR Review & Fix runbook must explicitly forbid gh label create',
     );
     assert.ok(
-      /never\b[^.]*npm install/i.test(prompt),
-      'Sidecar 3 prompt must explicitly forbid npm install',
+      /never\b[^.]*npm install/i.test(reviewerRunbook),
+      'PR Review & Fix runbook must explicitly forbid npm install',
     );
 
     const forbiddenGrantSubstrings = [
@@ -525,7 +657,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
       assert.strictEqual(
         grants.some((g) => g.includes(forbidden)),
         false,
-        `Sidecar 3 access_grants must exclude "${forbidden}"`,
+        `PR Review & Fix access_grants must exclude "${forbidden}"`,
       );
     }
 
@@ -547,7 +679,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
       assert.strictEqual(
         grants.includes(exact),
         false,
-        `Sidecar 3 access_grants must exclude bare/wildcard/root-git grant "${exact}"`,
+        `PR Review & Fix access_grants must exclude bare/wildcard/root-git grant "${exact}"`,
       );
     }
 
@@ -557,7 +689,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
           g.startsWith('command(regex:') &&
           g.includes('git push origin (?:feat|fix)/issue-'),
       ),
-      'Sidecar 3 access_grants must include branch-scoped git push origin (?:feat|fix)/issue- regex grant',
+      'PR Review & Fix access_grants must include branch-scoped git push origin (?:feat|fix)/issue- regex grant',
     );
     assert.ok(
       grants.some(
@@ -565,25 +697,25 @@ describe('harness-agnostic automation templates and PR contract', () => {
           g.startsWith('command(regex:') &&
           g.includes('git -C worktrees/review-pr-[0-9]+'),
       ),
-      'Sidecar 3 access_grants must include worktrees/review-pr-[0-9]+-scoped git -C regex grants',
+      'PR Review & Fix access_grants must include worktrees/review-pr-[0-9]+-scoped git -C regex grants',
     );
     assert.ok(
       grants.some((g) =>
         g.includes('git -C worktrees/review-pr-[0-9]+ commit -F \\.gh-commit-body\\.md'),
       ),
-      'Sidecar 3 access_grants must include worktrees/review-pr-[0-9]+-scoped commit -F .gh-commit-body.md regex grant',
+      'PR Review & Fix access_grants must include worktrees/review-pr-[0-9]+-scoped commit -F .gh-commit-body.md regex grant',
     );
     assert.ok(
       grants.includes('mcp(exa/web_search_exa)') && grants.includes('mcp(exa/web_fetch_exa)'),
-      'Sidecar 3 access_grants must include read-only Exa MCP grants',
+      'PR Review & Fix access_grants must include read-only Exa MCP grants',
     );
     assert.ok(
       grants.some((g) => g.includes('gh pr comment')),
-      'Sidecar 3 access_grants must include gh pr comment grant',
+      'PR Review & Fix access_grants must include gh pr comment grant',
     );
     assert.ok(
       grants.some((g) => g.includes('gh pr ready')),
-      'Sidecar 3 access_grants must include gh pr ready grant',
+      'PR Review & Fix access_grants must include gh pr ready grant',
     );
   });
 
@@ -599,7 +731,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
 
     for (const filePath of templateFiles) {
       const relPath = path.relative(REPO_ROOT, filePath);
-      const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as SidecarTemplate;
+      const parsed = JSON.parse(readFileSync(filePath, 'utf8')) as AutomationTemplate;
       const grants = parsed.agent_permissions?.access_grants ?? [];
 
       for (const forbidden of forbiddenSubstrings) {
@@ -647,20 +779,20 @@ describe('harness-agnostic automation templates and PR contract', () => {
   });
 
   it('verifies concrete prompt commands match access_grants under both POSIX token-prefix and Windows full-line regex semantics and rejects forbidden mutations', () => {
-    const sidecar1Grants =
+    const plannerGrants =
       readTemplate(
-        '.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json',
+        '.agents/automations/antigravity/automation-issue-planner/automation.template.json',
       ).agent_permissions?.access_grants ?? [];
-    const sidecar2Grants =
+    const implementerGrants =
       readTemplate(
-        '.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json',
+        '.agents/automations/antigravity/automation-issue-implementer/automation.template.json',
       ).agent_permissions?.access_grants ?? [];
-    const sidecar3Grants =
+    const reviewerGrants =
       readTemplate(
-        '.agents/automations/antigravity/pr-review-and-fix/sidecar.template.json',
+        '.agents/automations/antigravity/automation-pr-review-and-fix/automation.template.json',
       ).agent_permissions?.access_grants ?? [];
 
-    const sidecar1Allowed = [
+    const plannerAllowed = [
       'gh pr list --state open --json number,title,url --limit 10',
       'gh issue list --state open --limit 100 --json number,title,labels,createdAt,body,comments,url',
       'gh issue view 45 --json number,title,body,comments',
@@ -678,7 +810,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'gh issue comment 45 --body "Implementation plan committed to .agents/plans/issue-45-automations.md and issue marked plan-ready."',
     ] as const;
 
-    const sidecar1Rejected = [
+    const plannerRejected = [
       'git commit -m "docs(plan): add implementation plan for issue #45"',
       'git commit -F .agents/plans/.gh-commit-body.md --no-verify',
       'git commit -F .env.local',
@@ -689,22 +821,22 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'gh pr merge 52 --squash',
     ] as const;
 
-    for (const cmd of sidecar1Allowed) {
+    for (const cmd of plannerAllowed) {
       assert.strictEqual(
-        matchesAnyGrant(sidecar1Grants, cmd),
+        matchesAnyGrant(plannerGrants, cmd),
         true,
-        `Sidecar 1 must allow prompt command: ${cmd}`,
+        `Issue Planner must allow prompt command: ${cmd}`,
       );
     }
-    for (const cmd of sidecar1Rejected) {
+    for (const cmd of plannerRejected) {
       assert.strictEqual(
-        matchesAnyGrant(sidecar1Grants, cmd),
+        matchesAnyGrant(plannerGrants, cmd),
         false,
-        `Sidecar 1 must reject forbidden command: ${cmd}`,
+        `Issue Planner must reject forbidden command: ${cmd}`,
       );
     }
 
-    const sidecar2Allowed = [
+    const implementerAllowed = [
       'gh pr list --state open --json number,title,url --limit 10',
       'gh issue list --state open --limit 100 --json number,title,url,createdAt,labels,body,comments',
       'gh issue edit 45 --remove-label "plan-ready" --add-label "in-progress"',
@@ -728,16 +860,16 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'git -C worktrees/issue-45-automations commit -F .gh-commit-body.md',
       'git push -u origin feat/issue-45-automations',
       'git push -u origin fix/issue-45-automations',
-      'gh pr create --draft --base main --head feat/issue-45-automations --title "feat: harden sidecar templates" --body-file worktrees/issue-45-automations/.gh-pr-body.md',
-      'gh pr create --draft --base main --head fix/issue-45-automations --title "fix: harden sidecar templates" --body-file worktrees/issue-45-automations/.gh-pr-body.md',
+      'gh pr create --draft --base main --head feat/issue-45-automations --title "feat: harden automation templates" --body-file worktrees/issue-45-automations/.gh-pr-body.md',
+      'gh pr create --draft --base main --head fix/issue-45-automations --title "fix: harden automation templates" --body-file worktrees/issue-45-automations/.gh-pr-body.md',
       'gh issue comment 45 --body "Working tree is dirty; aborting automated implementation."',
       'gh issue comment 45 --body-file worktrees/issue-45-automations/.gh-fail-body.md',
       'gh issue comment 45 --body-file worktrees/issue-45-automations/.gh-done-body.md',
       'git worktree remove --force worktrees/issue-45-automations',
     ] as const;
 
-    const sidecar2Rejected = [
-      'git -C worktrees/issue-45-automations commit -m "feat: harden sidecar templates"',
+    const implementerRejected = [
+      'git -C worktrees/issue-45-automations commit -m "feat: harden automation templates"',
       'git -C worktrees/issue-45-automations commit -F .gh-commit-body.md --no-verify',
       'git -C worktrees/issue-45-automations commit -F .env.local',
       'git push origin main --force',
@@ -749,22 +881,22 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'npm install lodash',
     ] as const;
 
-    for (const cmd of sidecar2Allowed) {
+    for (const cmd of implementerAllowed) {
       assert.strictEqual(
-        matchesAnyGrant(sidecar2Grants, cmd),
+        matchesAnyGrant(implementerGrants, cmd),
         true,
-        `Sidecar 2 must allow prompt command: ${cmd}`,
+        `Issue Implementer must allow prompt command: ${cmd}`,
       );
     }
-    for (const cmd of sidecar2Rejected) {
+    for (const cmd of implementerRejected) {
       assert.strictEqual(
-        matchesAnyGrant(sidecar2Grants, cmd),
+        matchesAnyGrant(implementerGrants, cmd),
         false,
-        `Sidecar 2 must reject forbidden command: ${cmd}`,
+        `Issue Implementer must reject forbidden command: ${cmd}`,
       );
     }
 
-    const sidecar3Allowed = [
+    const reviewerAllowed = [
       'gh pr list --state open --json number,title,isDraft,baseRefName,headRefName,mergeable,url,body --limit 10',
       'gh issue list --state open --limit 100 --json number,title,labels,url',
       'git worktree list --porcelain',
@@ -795,7 +927,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'git worktree remove --force worktrees/review-pr-52',
     ] as const;
 
-    const sidecar3Rejected = [
+    const reviewerRejected = [
       'git push origin main --force',
       'git push origin main',
       'git -C worktrees/review-pr-52 commit -m "feat: x"',
@@ -811,23 +943,23 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'npm install lodash',
     ] as const;
 
-    for (const cmd of sidecar3Allowed) {
+    for (const cmd of reviewerAllowed) {
       assert.strictEqual(
-        matchesAnyGrant(sidecar3Grants, cmd),
+        matchesAnyGrant(reviewerGrants, cmd),
         true,
-        `Sidecar 3 must allow prompt command: ${cmd}`,
+        `PR Review & Fix must allow prompt command: ${cmd}`,
       );
     }
-    for (const cmd of sidecar3Rejected) {
+    for (const cmd of reviewerRejected) {
       assert.strictEqual(
-        matchesAnyGrant(sidecar3Grants, cmd),
+        matchesAnyGrant(reviewerGrants, cmd),
         false,
-        `Sidecar 3 must reject forbidden command: ${cmd}`,
+        `PR Review & Fix must reject forbidden command: ${cmd}`,
       );
     }
   });
 
-  it('sync-automations.ps1 satisfies PowerShell 7 sync, path normalization, 3-placeholder expansion, and backup static contract', () => {
+  it('sync-automations.ps1 satisfies PowerShell 7 sync, state-preserving default-disabled config, broad projectId inheritance, and backup static contract', () => {
     const script = readRepoText('.agents/automations/antigravity/sync-automations.ps1');
 
     const requiredTokens = [
@@ -835,21 +967,29 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '$TargetDir',
       '$ConfigPath',
       '$RepoPath',
-      '$Sidecar1Model',
-      '$Sidecar2Model',
-      '$Sidecar3Model',
+      '$PlannerModel',
+      '$ImplementerModel',
+      '$ReviewerModel',
       '$CronZone',
-      '$SkipEnableInConfig',
+      '$DisableAll',
+      '$SkipConfigSync',
       'ToLowerInvariant()',
       'GetUnresolvedProviderPathFromPSPath($TargetDir)',
       'ConvertFrom-Json',
-      'sidecars-backups',
+      'automations-backups',
+      'automation.template.json',
+      'automation-issue-planner',
+      'automation-issue-implementer',
+      'automation-pr-review-and-fix',
       'projectId',
       '$automations | ForEach-Object { $_.Id }',
+      '$sidecarsMap.Keys',
       '${REPO_PATH}',
       '${MODEL}',
       '${CRON}',
       '\\$\\{(REPO_PATH|MODEL|CRON)\\}',
+      "$entry['enabled'] = $false",
+      '-is [bool]',
     ] as const;
 
     for (const token of requiredTokens) {
@@ -864,13 +1004,20 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '$LanguageServerExe',
       'ANTIGRAVITY_LANGUAGE_SERVER_EXE',
       'LANGUAGE_SERVER_EXE',
+      '$Sidecar1Model',
+      '$Sidecar2Model',
+      '$Sidecar3Model',
+      '$SkipEnableInConfig',
+      'sidecars-backups',
+      'sidecar.template.json',
+      "$entry['enabled'] = $true",
     ] as const;
 
     for (const forbidden of forbiddenLegacyTokens) {
       assert.strictEqual(
         script.includes(forbidden),
         false,
-        `sync-automations.ps1 must not include legacy token "${forbidden}"`,
+        `sync-automations.ps1 must not include legacy or unsafe token "${forbidden}"`,
       );
     }
   });
@@ -937,19 +1084,27 @@ describe('harness-agnostic automation templates and PR contract', () => {
     );
   });
 
-  it('all automation templates include flexible shared preamble, output style, command-line safety rule, harness-agnostic workflow steps, and zero legacy placeholder', () => {
-    const templatePaths = [
-      '.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json',
-      '.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json',
-      '.agents/automations/antigravity/pr-review-and-fix/sidecar.template.json',
-    ] as const;
-
+  it('shared runbook and all templates/runbooks enforce flexible preamble, output style, safety rule, harness-agnostic syntax, and zero legacy placeholder', () => {
+    const sharedRunbook = readRepoText('.agents/automations/runbooks/_shared.md');
     const sharedPreambleTokens = [
-      'Preamble & Operating Rules:',
+      'Preamble & Operating Rules',
       'actively select the model or tier that fits instead of defaulting to inherit',
       'When reporting subagent work or when completing answers',
       'Output Style:',
-      'CRITICAL COMMAND-LINE SAFETY RULE:',
+      'CRITICAL COMMAND-LINE SAFETY RULE',
+    ] as const;
+
+    for (const token of sharedPreambleTokens) {
+      assert.ok(
+        sharedRunbook.includes(token),
+        `_shared.md must include shared preamble token "${token}"`,
+      );
+    }
+
+    const templatePaths = [
+      '.agents/automations/antigravity/automation-issue-planner/automation.template.json',
+      '.agents/automations/antigravity/automation-issue-implementer/automation.template.json',
+      '.agents/automations/antigravity/automation-pr-review-and-fix/automation.template.json',
     ] as const;
 
     const forbiddenSubagentPlumbingPatterns = [
@@ -962,17 +1117,27 @@ describe('harness-agnostic automation templates and PR contract', () => {
     for (const relPath of templatePaths) {
       const raw = readRepoText(relPath);
       const prompt = readTemplate(relPath).args?.[5] ?? '';
-      for (const token of sharedPreambleTokens) {
-        assert.ok(
-          prompt.includes(token),
-          `${relPath} prompt must include shared preamble token "${token}"`,
-        );
-      }
       for (const pattern of forbiddenSubagentPlumbingPatterns) {
         assert.strictEqual(
           pattern.test(prompt),
           false,
-          `${relPath} must not hardcode harness subagent syntax or models (${pattern}); defer delegation and model choice to Preamble & Operating Rules`,
+          `${relPath} must not hardcode harness subagent syntax or models (${pattern}); defer delegation and model choice to _shared.md Preamble & Operating Rules`,
+        );
+      }
+      assert.strictEqual(
+        raw.includes('${LANGUAGE_SERVER_EXE}'),
+        false,
+        `${relPath} must not regress to legacy \${LANGUAGE_SERVER_EXE}`,
+      );
+    }
+
+    for (const relPath of RUNBOOK_FILES) {
+      const raw = readRepoText(relPath);
+      for (const pattern of forbiddenSubagentPlumbingPatterns) {
+        assert.strictEqual(
+          pattern.test(raw),
+          false,
+          `${relPath} must not hardcode harness subagent syntax or models (${pattern}); defer delegation and model choice to _shared.md Preamble & Operating Rules`,
         );
       }
       assert.strictEqual(

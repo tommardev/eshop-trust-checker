@@ -59,7 +59,7 @@ Write an atomic commit message with a conventional commit tag:
 | Workflow | Required Subject Prefix / Format | Notes |
 | --- | --- | --- |
 | Implementation plan (`.agents/plans/issue-<N>-<slug>.md`) | `docs(plan): add implementation plan for issue #<N>` | Issue #61 will update this single row to `chore(plan):` once merged. |
-| PR review remediation (single-pass fix after review) | `fix(review): <concise summary>` | Sidecar 3's Crash Guard (`git log origin/main..HEAD --format=%s`) relies on this literal `fix(review):` prefix. |
+| PR review remediation (single-pass fix after review) | `fix(review): <concise summary>` | PR Review & Fix automation's Crash Guard (`git log origin/main..HEAD --format=%s`) relies on this literal `fix(review):` prefix. |
 
 **Commit message format (enforced by `.githooks/commit-msg` -> `scripts/validate-commit-msg.mjs`):**
 ```text

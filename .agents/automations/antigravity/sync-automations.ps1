@@ -5,11 +5,12 @@ param(
     [string]$TargetDir = (Join-Path $HOME '.gemini' 'config' 'sidecars'),
     [string]$ConfigPath = (Join-Path $HOME '.gemini' 'config' 'config.json'),
     [string]$RepoPath = '',
-    [string]$Sidecar1Model = 'gemini-4-neon-high',
-    [string]$Sidecar2Model = 'gemini-4-neon-medium',
-    [string]$Sidecar3Model = 'gemini-4-neon-high',
+    [string]$PlannerModel = 'gemini-4-neon-high',
+    [string]$ImplementerModel = 'gemini-4-neon-medium',
+    [string]$ReviewerModel = 'gemini-4-neon-high',
     [string]$CronZone = 'Europe/Vilnius',
-    [switch]$SkipEnableInConfig
+    [switch]$DisableAll,
+    [switch]$SkipConfigSync
 )
 
 Set-StrictMode -Version Latest
@@ -104,43 +105,44 @@ $normalizedRepoPath = Resolve-NormalizedRepoPath -InputRepoPath $RepoPath
 
 $automations = @(
     @{
-        Id    = 'github-issue-implementation-plan-generator'
-        Model = $Sidecar1Model
+        Id    = 'automation-issue-planner'
+        Model = $PlannerModel
         Cron  = "CRON_TZ=$CronZone 10 * * * *"
     },
     @{
-        Id    = 'plan-ready-issue-implementer'
-        Model = $Sidecar2Model
+        Id    = 'automation-issue-implementer'
+        Model = $ImplementerModel
         Cron  = "CRON_TZ=$CronZone 30 * * * *"
     },
     @{
-        Id    = 'pr-review-and-fix'
-        Model = $Sidecar3Model
+        Id    = 'automation-pr-review-and-fix'
+        Model = $ReviewerModel
         Cron  = "CRON_TZ=$CronZone 50 * * * *"
     }
 )
 
-# 1. Timestamped backup outside $TargetDir before overwriting any existing files
+# 1. Timestamped backup outside $TargetDir before overwriting any existing runtime files
 $TargetDir = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($TargetDir)
+$ConfigPath = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($ConfigPath)
 $targetParent = Split-Path -Path $TargetDir -Parent
 if ([string]::IsNullOrWhiteSpace($targetParent)) {
     $targetParent = (Get-Location).Path
 }
 $timestamp = Get-Date -Format 'yyyyMMdd-HHmmss'
-$backupRoot = Join-Path $targetParent 'sidecars-backups' $timestamp
+$backupRoot = Join-Path $targetParent 'automations-backups' $timestamp
 $backedUpAny = $false
 
 foreach ($auto in $automations) {
-    $existingSidecar = Join-Path $TargetDir $auto.Id 'sidecar.json'
-    if (Test-Path -LiteralPath $existingSidecar) {
+    $existingRuntimeConfig = Join-Path $TargetDir $auto.Id 'sidecar.json'
+    if (Test-Path -LiteralPath $existingRuntimeConfig) {
         $destDir = Join-Path $backupRoot $auto.Id
         New-Item -ItemType Directory -Path $destDir -Force | Out-Null
-        Copy-Item -LiteralPath $existingSidecar -Destination (Join-Path $destDir 'sidecar.json') -Force
+        Copy-Item -LiteralPath $existingRuntimeConfig -Destination (Join-Path $destDir 'sidecar.json') -Force
         $backedUpAny = $true
     }
 }
 
-if (-not $SkipEnableInConfig -and (Test-Path -LiteralPath $ConfigPath)) {
+if (-not $SkipConfigSync -and (Test-Path -LiteralPath $ConfigPath)) {
     New-Item -ItemType Directory -Path $backupRoot -Force | Out-Null
     Copy-Item -LiteralPath $ConfigPath -Destination (Join-Path $backupRoot 'config.json') -Force
     $backedUpAny = $true
@@ -150,9 +152,9 @@ if ($backedUpAny) {
     Write-Output "Backup created at: $backupRoot"
 }
 
-# 2. Render and validate each sidecar template
+# 2. Render and validate each automation template (writing Antigravity runtime sidecar.json)
 foreach ($auto in $automations) {
-    $templatePath = Join-Path $PSScriptRoot $auto.Id 'sidecar.template.json'
+    $templatePath = Join-Path $PSScriptRoot $auto.Id 'automation.template.json'
     if (-not (Test-Path -LiteralPath $templatePath)) {
         throw "Missing automation template: $templatePath"
     }
@@ -175,8 +177,10 @@ foreach ($auto in $automations) {
     Write-Output "Synced and validated: $destPath"
 }
 
-# 3. Enable sidecars in config.json while preserving/inheriting local projectId
-if (-not $SkipEnableInConfig) {
+# 3. Sync automations in config.json while preserving existing enabled state (default disabled) and inheriting projectId
+$summaryRows = [System.Collections.Generic.List[pscustomobject]]::new()
+
+if (-not $SkipConfigSync) {
     $config = if (Test-Path -LiteralPath $ConfigPath) {
         Get-Content -LiteralPath $ConfigPath -Raw | ConvertFrom-Json -AsHashtable
     } else {
@@ -193,13 +197,27 @@ if (-not $SkipEnableInConfig) {
 
     $sidecarsMap = $config['sidecars']
     $inheritedProjectId = ''
+    $currentIds = @($automations | ForEach-Object { $_.Id })
 
-    foreach ($sourceId in ($automations | ForEach-Object { $_.Id })) {
+    foreach ($sourceId in $currentIds) {
         if ($sidecarsMap.Contains($sourceId) -and ($sidecarsMap[$sourceId] -is [System.Collections.IDictionary])) {
-            $entry = $sidecarsMap[$sourceId]
-            if ($entry.Contains('projectId') -and -not [string]::IsNullOrWhiteSpace([string]$entry['projectId'])) {
-                $inheritedProjectId = [string]$entry['projectId']
+            $sourceEntry = $sidecarsMap[$sourceId]
+            if ($sourceEntry.Contains('projectId') -and -not [string]::IsNullOrWhiteSpace([string]$sourceEntry['projectId'])) {
+                $inheritedProjectId = [string]$sourceEntry['projectId']
                 break
+            }
+        }
+    }
+
+    if ([string]::IsNullOrWhiteSpace($inheritedProjectId) -and $sidecarsMap.Count -gt 0) {
+        $remainingKeys = @($sidecarsMap.Keys | Where-Object { $currentIds -notcontains $_ } | Sort-Object)
+        foreach ($sourceId in $remainingKeys) {
+            $sourceEntry = $sidecarsMap[$sourceId]
+            if ($sourceEntry -is [System.Collections.IDictionary]) {
+                if ($sourceEntry.Contains('projectId') -and -not [string]::IsNullOrWhiteSpace([string]$sourceEntry['projectId'])) {
+                    $inheritedProjectId = [string]$sourceEntry['projectId']
+                    break
+                }
             }
         }
     }
@@ -213,7 +231,11 @@ if (-not $SkipEnableInConfig) {
         }
 
         $entry = $sidecarsMap[$id]
-        $entry['enabled'] = $true
+        if ($DisableAll) {
+            $entry['enabled'] = $false
+        } elseif (-not ($entry.Contains('enabled') -and ($entry['enabled'] -is [bool]))) {
+            $entry['enabled'] = $false
+        }
 
         $hasProjectId = $entry.Contains('projectId') -and -not [string]::IsNullOrWhiteSpace([string]$entry['projectId'])
         if (-not $hasProjectId -and -not [string]::IsNullOrWhiteSpace($inheritedProjectId)) {
@@ -224,6 +246,13 @@ if (-not $SkipEnableInConfig) {
         if (-not $hasProjectId) {
             $missingProjectIds.Add($id)
         }
+
+        $summaryRows.Add([pscustomobject]@{
+            Id        = $id
+            Model     = $auto.Model
+            Enabled   = if ([bool]$entry['enabled']) { 'true' } else { 'false' }
+            ProjectId = if ($hasProjectId) { 'bound' } else { 'unbound' }
+        })
     }
 
     $configJson = ($config | ConvertTo-Json -Depth 10) + "`n"
@@ -234,6 +263,21 @@ if (-not $SkipEnableInConfig) {
     Write-Output "Updated and validated: $ConfigPath"
 
     if ($missingProjectIds.Count -gt 0) {
-        Write-Warning ("The following enabled sidecars do not yet have a projectId bound: " + ($missingProjectIds -join ', ') + ". Open the Antigravity Automations UI once to bind this project.")
+        Write-Warning ("The following synced automations do not yet have a projectId bound: " + ($missingProjectIds -join ', ') + ". Open the Antigravity Automations UI once to bind this project.")
     }
+} else {
+    foreach ($auto in $automations) {
+        $summaryRows.Add([pscustomobject]@{
+            Id        = $auto.Id
+            Model     = $auto.Model
+            Enabled   = 'skipped'
+            ProjectId = 'skipped'
+        })
+    }
+}
+
+Write-Output ''
+Write-Output 'Automation Sync Summary:'
+foreach ($row in $summaryRows) {
+    Write-Output ("  - {0} | model={1} | enabled={2} | projectId={3}" -f $row.Id, $row.Model, $row.Enabled, $row.ProjectId)
 }

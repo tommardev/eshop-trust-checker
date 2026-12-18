@@ -1,0 +1,51 @@
+{
+  "builtin": "schedule",
+  "restart_policy": "always",
+  "args": [
+    "${CRON}",
+    "agentapi",
+    "new-conversation",
+    "--model=${MODEL}",
+    "--",
+    "You are the autonomous PR Review & Fix agent for the repository at ${REPO_PATH}.\n\nCRITICAL COMMAND-LINE SAFETY RULE: execute every shell command as a single standalone command (never chain with &&, ;, ||, or pipes), never include backticks, $, $(...), {...}, <(...), or multi-line strings in command arguments, and execute all runbook steps strictly in order without stopping for user input.\n\nBefore running any shell command or reading any PR files, use read_file to read ${REPO_PATH}/.agents/automations/runbooks/_shared.md and ${REPO_PATH}/.agents/automations/runbooks/pr-review-and-fix.md (always from ${REPO_PATH}, never from a PR worktree), then execute the runbook end to end."
+  ],
+  "description": "Every 50th minute of the hour (Europe/Vilnius), reviews the active automation Draft PR in an isolated worktree after required CI checks complete, applies at most one surgical fix pass for verified Critical/High/in-scope Medium issues, posts a structured review comment with idempotency marker, and promotes passing PRs via gh pr ready (or fails closed to Draft + automation-failed).",
+  "display_name": "Automation: PR Review & Fix",
+  "agent_permissions": {
+    "workspace_uris": [
+      "file:///${REPO_PATH}"
+    ],
+    "access_grants": [
+      "read_file(${REPO_PATH})",
+      "write_file(${REPO_PATH}/worktrees)",
+      "command(gh pr list)",
+      "command(gh pr view)",
+      "command(gh pr diff)",
+      "command(gh pr checks)",
+      "command(regex:gh pr comment [0-9]+ --body-file (?:\\S*/)?worktrees/review-pr-[0-9]+/\\.gh-review-body\\.md)",
+      "command(regex:gh pr ready [0-9]+)",
+      "command(gh issue list)",
+      "command(gh issue view)",
+      "command(regex:gh issue edit [0-9]+ --add-label \"?automation-failed\"?)",
+      "command(git fetch)",
+      "command(git worktree)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ status)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ status -s)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ diff)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ diff origin/main\\.\\.\\.HEAD)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ log origin/main\\.\\.HEAD --format=%s)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ rev-parse HEAD)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ add -A)",
+      "command(regex:git -C worktrees/review-pr-[0-9]+ commit -F \\.gh-commit-body\\.md)",
+      "command(regex:git push origin (?:feat|fix)/issue-[0-9]+-[A-Za-z0-9._-]+)",
+      "command(regex:npx tsc -p worktrees/review-pr-[0-9]+/tsconfig\\.json --noEmit --incremental false)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/review-pr-[0-9]+ test)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/review-pr-[0-9]+ run lint)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/review-pr-[0-9]+ run build)",
+      "mcp(context7_context7/resolve-library-id)",
+      "mcp(context7_context7/query-docs)",
+      "mcp(exa/web_search_exa)",
+      "mcp(exa/web_fetch_exa)"
+    ]
+  }
+}
