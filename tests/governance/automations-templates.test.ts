@@ -984,6 +984,11 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       'projectId',
       '$automations | ForEach-Object { $_.Id }',
       '$sidecarsMap.Keys',
+      'Sort-Object',
+      'if ($DisableAll)',
+      'if (-not $SkipConfigSync)',
+      'Automation Sync Summary:',
+      "Enabled   = 'skipped'",
       '${REPO_PATH}',
       '${MODEL}',
       '${CRON}',
@@ -998,6 +1003,21 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
         `sync-automations.ps1 must include "${token}"`,
       );
     }
+
+    const currentIdsScanIndex = script.indexOf('foreach ($sourceId in $currentIds)');
+    const remainingKeysScanIndex = script.indexOf('foreach ($sourceId in $remainingKeys)');
+    assert.ok(
+      currentIdsScanIndex > -1 && remainingKeysScanIndex > currentIdsScanIndex,
+      'sync-automations.ps1 must scan current automation IDs for projectId before falling back to remaining sorted keys',
+    );
+
+    const backupConfigGuardIndex = script.indexOf(
+      'if (-not $SkipConfigSync -and (Test-Path -LiteralPath $ConfigPath))',
+    );
+    assert.ok(
+      backupConfigGuardIndex > -1,
+      'sync-automations.ps1 must skip backing up config.json when -SkipConfigSync is passed',
+    );
 
     const forbiddenLegacyTokens = [
       'Resolve-LanguageServerExe',
