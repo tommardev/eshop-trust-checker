@@ -86,4 +86,4 @@ pwsh -File .agents/automations/antigravity/sync-automations.ps1
 
 ### PR Requirement
 
-Any Pull Request that modifies files under `.agents/automations/**` **must** list running `pwsh -File .agents/automations/antigravity/sync-automations.ps1` under `## Manual Owner Actions` -> `### After Merge`.
+PR body and post-merge owner-action requirements for changes under `.agents/automations/**` are governed by [`.github/PULL_REQUEST_TEMPLATE.md`](../../.github/PULL_REQUEST_TEMPLATE.md) (see `## Manual Owner Actions` -> `### After Merge`).

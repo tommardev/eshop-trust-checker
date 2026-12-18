@@ -285,17 +285,14 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'External / Manual Owner Steps',
       'sync-automations.ps1',
       'After Merge',
-      'WhoisChecker',
-      'SslChecker',
-      'WebScraper',
-      'fetch',
+      'docs/agents/testing.md',
       'npx tsc --noEmit --incremental false',
       'npm run lint',
       'npm test',
       'npm run build',
       '.agents/plans/.gh-commit-body.md',
       'git commit -F .agents/plans/.gh-commit-body.md',
-      'Context:',
+      '.agents/commands/commit.md',
     ] as const;
 
     for (const token of requiredTokens) {
@@ -304,6 +301,12 @@ describe('harness-agnostic automation templates and PR contract', () => {
         `Sidecar 1 prompt must include "${token}"`,
       );
     }
+
+    assert.strictEqual(
+      prompt.includes('WhoisChecker'),
+      false,
+      'Sidecar 1 prompt must point to docs/agents/testing.md instead of duplicating the offline mock class list',
+    );
 
     assert.strictEqual(
       grants.includes('command(gh api)'),
@@ -344,14 +347,15 @@ describe('harness-agnostic automation templates and PR contract', () => {
       'toolSummary',
       'On push or PR-creation failure',
       '.gh-fail-body.md',
-      'sync-automations.ps1',
-      '### After Merge',
       'dirty',
+      'docs/agents/testing.md',
+      '.agents/commands/commit.md',
       '.gh-commit-body.md',
       'commit -F .gh-commit-body.md',
-      'Context:',
       '.github/PULL_REQUEST_TEMPLATE.md',
       'Closes #<NUMBER>',
+      '## Manual Owner Actions',
+      '## AI Assistance Disclosure',
     ] as const;
 
     for (const token of requiredPromptTokens) {
@@ -360,6 +364,17 @@ describe('harness-agnostic automation templates and PR contract', () => {
         `Sidecar 2 prompt must include "${token}"`,
       );
     }
+
+    assert.strictEqual(
+      prompt.includes('WhoisChecker'),
+      false,
+      'Sidecar 2 prompt must point to docs/agents/testing.md instead of duplicating the offline mock class list',
+    );
+    assert.strictEqual(
+      prompt.includes('sync-automations.ps1'),
+      false,
+      'Sidecar 2 prompt must delegate After Merge sync-automations.ps1 guidance to .github/PULL_REQUEST_TEMPLATE.md',
+    );
 
     assert.ok(
       /do not run piv-review-changes/i.test(prompt),
@@ -442,7 +457,8 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '.gh-commit-body.md',
       'commit -F .gh-commit-body.md',
       'fix(review):',
-      'Context:',
+      'docs/agents/testing.md',
+      '.agents/commands/commit.md',
       '45s',
       'rev-parse HEAD',
       '@ts-ignore',
@@ -459,6 +475,12 @@ describe('harness-agnostic automation templates and PR contract', () => {
         `Sidecar 3 prompt must include "${token}"`,
       );
     }
+
+    assert.strictEqual(
+      prompt.includes('WhoisChecker'),
+      false,
+      'Sidecar 3 prompt must point to docs/agents/testing.md instead of duplicating the offline mock class list',
+    );
 
     assert.ok(
       /never\b[^.]*gh pr checkout/i.test(prompt),
@@ -872,6 +894,14 @@ describe('harness-agnostic automation templates and PR contract', () => {
       '.github/PULL_REQUEST_TEMPLATE.md must include "### After Merge"',
     );
     assert.ok(
+      prTemplate.includes('.agents/automations/**'),
+      '.github/PULL_REQUEST_TEMPLATE.md must document .agents/automations/** under ### After Merge',
+    );
+    assert.ok(
+      prTemplate.includes('pwsh -File .agents/automations/antigravity/sync-automations.ps1'),
+      '.github/PULL_REQUEST_TEMPLATE.md must document pwsh -File .agents/automations/antigravity/sync-automations.ps1 under ### After Merge',
+    );
+    assert.ok(
       prTemplate.includes('## Context (AI Layer & Docs)'),
       '.github/PULL_REQUEST_TEMPLATE.md must include "## Context (AI Layer & Docs)"',
     );
@@ -882,6 +912,15 @@ describe('harness-agnostic automation templates and PR contract', () => {
     assert.ok(
       prTemplate.includes('## AI Assistance Disclosure'),
       '.github/PULL_REQUEST_TEMPLATE.md must include "## AI Assistance Disclosure"',
+    );
+    assert.ok(
+      prTemplate.includes('Review & Verification:'),
+      '.github/PULL_REQUEST_TEMPLATE.md must include a neutral "Review & Verification:" disclosure line',
+    );
+    assert.strictEqual(
+      prTemplate.includes('Human-reviewed and verified via local and CI checks'),
+      false,
+      '.github/PULL_REQUEST_TEMPLATE.md must not pre-claim "Human-reviewed and verified via local and CI checks" before human review',
     );
     assert.ok(
       prTemplate.includes('Offline test mocks:'),
