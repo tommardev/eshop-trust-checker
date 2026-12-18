@@ -937,7 +937,7 @@ describe('harness-agnostic automation templates and PR contract', () => {
     );
   });
 
-  it('all automation templates include flexible shared preamble, output style, command-line safety rule, and zero legacy placeholder', () => {
+  it('all automation templates include flexible shared preamble, output style, command-line safety rule, zero hardcoded subagent models, and zero legacy placeholder', () => {
     const templatePaths = [
       '.agents/automations/antigravity/github-issue-implementation-plan-generator/sidecar.template.json',
       '.agents/automations/antigravity/plan-ready-issue-implementer/sidecar.template.json',
@@ -946,9 +946,13 @@ describe('harness-agnostic automation templates and PR contract', () => {
 
     const sharedPreambleTokens = [
       'Preamble & Operating Rules:',
+      'actively select the model or tier that fits instead of defaulting to inherit',
+      'choosing the model per Preamble & Operating Rules',
       'Output Style:',
       'CRITICAL COMMAND-LINE SAFETY RULE:',
     ] as const;
+
+    const hardcodedSubagentModelPattern = /\bModel:\s*"(?:inherit|flash|flash_lite|pro)"/i;
 
     for (const relPath of templatePaths) {
       const raw = readRepoText(relPath);
@@ -959,6 +963,11 @@ describe('harness-agnostic automation templates and PR contract', () => {
           `${relPath} prompt must include shared preamble token "${token}"`,
         );
       }
+      assert.strictEqual(
+        hardcodedSubagentModelPattern.test(prompt),
+        false,
+        `${relPath} must not hardcode subagent Model: "..." in workflow steps; defer model selection to Preamble & Operating Rules`,
+      );
       assert.strictEqual(
         raw.includes('${LANGUAGE_SERVER_EXE}'),
         false,
