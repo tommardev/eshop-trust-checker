@@ -11,7 +11,7 @@ Step-by-step, agent-iterable checklist to eliminate missing GitHub PR checks, fi
 1. Pick the **first unchecked** `[ ]` task in phase order (finish Phase 1 before enabling Phase 2 CI).
 2. Read the files listed in that task plus the matching helper in `AGENTS.md` (`stack`, `testing`, `security`, `ui-ux`).
 3. Keep changes surgical and atomic. Follow `AGENTS.md` boundaries (ask before adding npm packages; verify new packages with Sonatype MCP; use `gh` CLI only for GitHub).
-4. **Sidecar coordination note:** Per `docs/AUTOMATION_WORKFLOW.md` (Core 1a), scheduled automation sidecars pause whenever any PR is open (`gh pr list --state open`). Merge or close each PR cleanly before expecting sidecars to resume.
+4. **Automation coordination note:** Per `docs/AUTOMATION_WORKFLOW.md` (Core 1a), scheduled automations pause whenever any PR is open (`gh pr list --state open`). Merge or close each PR cleanly before expecting automations to resume.
 5. Run the task's **Verify** checks, update `[ ]` to `[x]`, and append a one-line note in the **Iteration Log** at the bottom.
 
 ---
@@ -161,7 +161,7 @@ Protect the repo against vulnerable packages, leaked secrets, and SSRF/XSS regre
   - **Steps:**
     1. In GitHub **Settings -> Code security**, confirm **Dependabot alerts** (already enabled) and **Dependabot security updates** are enabled.
     2. Create `.github/dependabot.yml` with weekly grouped updates for `npm` (`directory: "/"`) and `github-actions` (`open-pull-requests-limit: 5`).
-    3. Note: Keep `docs/AUTOMATION_WORKFLOW.md` Core 1a in mind—Dependabot PRs count as open PRs and pause issue sidecars until merged or closed.
+    3. Note: Keep `docs/AUTOMATION_WORKFLOW.md` Core 1a in mind—Dependabot PRs count as open PRs and pause issue automations until merged or closed.
   - **Verify:** Offline contract tests in `tests/governance/dependabot-and-codeowners.test.ts` pass and Dependabot alerts show enabled (`gh api repos/tommardev/eshop-trust-checker/vulnerability-alerts`).
 
 - [ ] **4.2 Add dependency vulnerability audit gate (`npm audit`)**

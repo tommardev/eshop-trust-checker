@@ -2,7 +2,7 @@
 # - On push to main (or manual workflow_dispatch): opens or updates the Release PR
 #   when releasable feat:/fix: commits exist, and creates the git tag + GitHub Release
 #   when a merged Release PR is pushed.
-# - Core 1a intentionally pauses autonomous sidecars while a Release PR is open so a
+# - Core 1a intentionally pauses autonomous issue automations while a Release PR is open so a
 #   human can review and merge it cleanly before the next issue starts.
 # - For planned minor waves (e.g. 0.2.0): push an empty commit on main with footer
 #   "Release-As: 0.2.0" (the push automatically opens or updates the Release PR).
