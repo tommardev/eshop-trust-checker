@@ -16,7 +16,7 @@ How work enters the repo as GitHub Issues, gets planned, and moves to PRs. Read 
 
 ## AI-Ready Issue Contract
 
-Every planning issue must be self-contained so either a human, interactive agent, or autonomous planner sidecar can plan it without guessing:
+Every planning issue must be self-contained so either a human, interactive agent, or Issue Planner automation can plan it without guessing:
 
 1. **Goal** — User or system problem solved (1–3 sentences).
 2. **Acceptance Criteria** — Verifiable `- [ ]` checklist of what "done" looks like.
@@ -34,8 +34,8 @@ Every planning issue must be self-contained so either a human, interactive agent
 - `repo:` **Never create labels:** Do not run `gh label create`. Only use pre-created labels defined in `docs/AUTOMATION_WORKFLOW.md`:
   - **Queueing (human or triaging agent):** `priority`, `ready-for-plan`
   - **Lifecycle (automation-owned — do not set manually unless recovering a failed run):** `planning-in-progress`, `plan-ready`, `in-progress`, `implemented`, `automation-failed`
-- `repo:` **Auto-pickup awareness:** The Planner sidecar (`docs/AUTOMATION_WORKFLOW.md`) picks open unplanned issues in priority order (`priority` + `ready-for-plan` → `priority` → `ready-for-plan` → any open unplanned issue, oldest first).
-  - Do **not** open vague half-baked draft issues in GitHub if you do not want the Planner sidecar to pick them up.
+- `repo:` **Auto-pickup awareness:** The Issue Planner automation (`docs/AUTOMATION_WORKFLOW.md`) picks open unplanned issues in priority order (`priority` + `ready-for-plan` → `priority` → `ready-for-plan` → any open unplanned issue, oldest first).
+  - Do **not** open vague half-baked draft issues in GitHub if you do not want the Issue Planner automation to pick them up.
   - When creating a chain of dependent issues (`Depends on #<N>`), create prerequisite issues first (lower issue numbers) so FIFO ordering respects dependencies.
   - *Deferred option:* If you later want an explicit opt-in gate (requiring `ready-for-plan`), see `docs/decisions/001-autonomous-queue-opt-in-gate.md`.
 

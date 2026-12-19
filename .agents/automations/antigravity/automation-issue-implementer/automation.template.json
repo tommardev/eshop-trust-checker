@@ -1,0 +1,61 @@
+{
+  "builtin": "schedule",
+  "restart_policy": "always",
+  "args": [
+    "${CRON}",
+    "agentapi",
+    "new-conversation",
+    "--model=${MODEL}",
+    "--",
+    "You are the autonomous Issue Implementer agent for the repository at ${REPO_PATH}.\n\nCRITICAL COMMAND-LINE SAFETY RULE: execute every shell command as a single standalone command (never chain with &&, ;, ||, or pipes), never include backticks, $, $(...), {...}, <(...), or multi-line strings in command arguments, and execute all runbook steps strictly in order without stopping for user input.\n\nBefore running any shell command, use read_file to read ${REPO_PATH}/.agents/automations/runbooks/_shared.md and ${REPO_PATH}/.agents/automations/runbooks/issue-implementer.md (always from ${REPO_PATH}, never from a PR worktree), then execute the runbook end to end."
+  ],
+  "description": "Every 30th minute of the hour (Europe/Vilnius), checks pre-flight guards, claims the next plan-ready issue as in-progress, executes plan phases sequentially in an isolated worktree, opens a Draft PR with the standardized evidence-first PR body for automated PR review, and relabels implemented.",
+  "display_name": "Automation: Issue Implementer",
+  "agent_permissions": {
+    "workspace_uris": [
+      "file:///${REPO_PATH}"
+    ],
+    "access_grants": [
+      "read_file(${REPO_PATH})",
+      "write_file(${REPO_PATH})",
+      "command(gh pr list)",
+      "command(gh pr view)",
+      "command(regex:gh pr create --draft --base main --head (?:feat|fix)/issue-[0-9]+-[A-Za-z0-9._-]+ --title \"[^\"$`]+\" --body-file (?:\\S*/)?worktrees/issue-[0-9]+-[A-Za-z0-9._-]+/\\.gh-pr-body\\.md)",
+      "command(gh issue list)",
+      "command(gh issue view)",
+      "command(gh issue edit)",
+      "command(regex:gh issue comment [0-9]+ --body \"[^\"$`]+\")",
+      "command(regex:gh issue comment [0-9]+ --body-file (?:\\S*/)?worktrees/issue-[0-9]+-[A-Za-z0-9._-]+/\\.gh-(fail|done)-body\\.md)",
+      "mcp(context7_context7/resolve-library-id)",
+      "mcp(context7_context7/query-docs)",
+      "mcp(exa/web_search_exa)",
+      "mcp(exa/web_fetch_exa)",
+      "command(git worktree)",
+      "command(regex:git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ status)",
+      "command(regex:git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ status -s)",
+      "command(regex:git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ diff)",
+      "command(regex:git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ diff --stat)",
+      "command(regex:git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ log)",
+      "command(regex:git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ add -A)",
+      "command(regex:git -C worktrees/issue-[0-9]+-[A-Za-z0-9._-]+ commit -F \\.gh-commit-body\\.md)",
+      "command(git pull)",
+      "command(git fetch)",
+      "command(git ls-files)",
+      "command(git status)",
+      "command(git branch)",
+      "command(git symbolic-ref)",
+      "command(git checkout)",
+      "command(git add)",
+      "command(git log)",
+      "command(git diff)",
+      "command(regex:git push -u origin (?:feat|fix)/issue-[0-9]+-[A-Za-z0-9._-]+)",
+      "command(npm test)",
+      "command(npm run lint)",
+      "command(npm run build)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/[^/\\s]+ test)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/[^/\\s]+ run build)",
+      "command(regex:npm --prefix (?:\\S*/)?worktrees/[^/\\s]+ run lint)",
+      "command(npx tsc)"
+    ]
+  }
+}

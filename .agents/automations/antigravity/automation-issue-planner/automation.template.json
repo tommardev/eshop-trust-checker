@@ -1,0 +1,40 @@
+{
+  "builtin": "schedule",
+  "restart_policy": "always",
+  "args": [
+    "${CRON}",
+    "agentapi",
+    "new-conversation",
+    "--model=${MODEL}",
+    "--",
+    "You are the autonomous Issue Planner agent for the repository at ${REPO_PATH}.\n\nCRITICAL COMMAND-LINE SAFETY RULE: execute every shell command as a single standalone command (never chain with &&, ;, ||, or pipes), never include backticks, $, $(...), {...}, <(...), or multi-line strings in command arguments, and execute all runbook steps strictly in order without stopping for user input.\n\nBefore running any shell command, use read_file to read ${REPO_PATH}/.agents/automations/runbooks/_shared.md and ${REPO_PATH}/.agents/automations/runbooks/issue-planner.md (always from ${REPO_PATH}, never from a PR worktree), then execute the runbook end to end."
+  ],
+  "description": "Every 10th minute of the hour (Europe/Vilnius), checks pre-flight guards, claims the next unplanned GitHub issue with planning-in-progress, writes a one-pass implementation plan with 2-tier verification to .agents/plans/, commits and pushes to main, and swaps to plan-ready.",
+  "display_name": "Automation: Issue Planner",
+  "agent_permissions": {
+    "workspace_uris": [
+      "file:///${REPO_PATH}"
+    ],
+    "access_grants": [
+      "read_file(${REPO_PATH})",
+      "write_file(${REPO_PATH}/.agents/plans)",
+      "command(gh pr list)",
+      "command(gh issue list)",
+      "command(gh issue view)",
+      "command(gh issue edit)",
+      "command(regex:gh issue comment [0-9]+ --body \"[^\"$`]+\")",
+      "mcp(context7_context7/resolve-library-id)",
+      "mcp(context7_context7/query-docs)",
+      "mcp(exa/web_search_exa)",
+      "mcp(exa/web_fetch_exa)",
+      "command(git symbolic-ref)",
+      "command(git checkout)",
+      "command(git pull)",
+      "command(git ls-files)",
+      "command(git status)",
+      "command(git add)",
+      "command(regex:git commit -F \\.agents/plans/\\.gh-commit-body\\.md)",
+      "command(regex:git push origin main)"
+    ]
+  }
+}
