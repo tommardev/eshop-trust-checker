@@ -33,7 +33,7 @@ Every planning issue must be self-contained so either a human, interactive agent
 - `repo:` **GitHub CLI only:** Use `gh issue create|view|edit|comment` and `gh pr create` (never GitHub MCP).
 - `repo:` **Never create labels:** Do not run `gh label create`. Only use pre-created labels defined in `docs/AUTOMATION_WORKFLOW.md`:
   - **Queueing (human or triaging agent):** `priority`, `ready-for-plan`
-  - **Lifecycle (automation-owned — do not set manually unless recovering a failed run):** `planning-in-progress`, `plan-ready`, `in-progress`, `implemented`, `automation-failed`
+  - **Lifecycle (automation-owned — do not set manually unless recovering a failed run):** `planning-in-progress`, `plan-ready`, `in-progress`, `implemented`, `review-in-progress`, `automation-failed`
 - `repo:` **Auto-pickup awareness:** The Issue Planner automation (`docs/AUTOMATION_WORKFLOW.md`) picks open unplanned issues in priority order (`priority` + `ready-for-plan` → `priority` → `ready-for-plan` → any open unplanned issue, oldest first).
   - Do **not** open vague half-baked draft issues in GitHub if you do not want the Issue Planner automation to pick them up.
   - When creating a chain of dependent issues (`Depends on #<N>`), create prerequisite issues first (lower issue numbers) so FIFO ordering respects dependencies.

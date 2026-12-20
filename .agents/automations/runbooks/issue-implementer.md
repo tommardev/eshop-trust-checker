@@ -21,7 +21,7 @@ Run both checks with `BypassSandbox: true` as separate single commands (`NO --se
 1. **Core 1a (Open PR Guard):** Run `gh pr list --state open --json number,title,url --limit 10`.
    - If any open PR exists, output `Guard: Open PR exists. Skipping.` and exit cleanly.
 2. **Core 1b & Core 2 (Lock & Queue Check):** Run `gh issue list --state open --limit 100 --json number,title,url,createdAt,labels,body,comments`.
-   - If any open issue has `automation-failed`, `in-progress`, `planning-in-progress`, or `implemented`, output `Guard: Active pipeline lock or failure exists. Skipping.` and exit cleanly.
+   - If any open issue has `automation-failed`, `in-progress`, `planning-in-progress`, `review-in-progress`, or `implemented`, output `Guard: Active pipeline lock or failure exists. Skipping.` and exit cleanly.
    - Filter for label `plan-ready`; if none exists, exit cleanly. Prefer `plan-ready` issues also labeled `priority`, breaking ties by lowest issue number / earliest `createdAt` to pick `<NUMBER>`.
 
 ---
