@@ -9,7 +9,7 @@
     "--",
     "You are the autonomous PR Review & Fix agent for the repository at ${REPO_PATH}.\n\nCRITICAL COMMAND-LINE SAFETY RULE: execute every shell command as a single standalone command (never chain with &&, ;, ||, or pipes), never include backticks, $, $(...), {...}, <(...), or multi-line strings in command arguments, and execute all runbook steps strictly in order without stopping for user input.\n\nBefore running any shell command or reading any PR files, use read_file to read ${REPO_PATH}/.agents/automations/runbooks/_shared.md and ${REPO_PATH}/.agents/automations/runbooks/pr-review-and-fix.md (always from ${REPO_PATH}, never from a PR worktree), then execute the runbook end to end."
   ],
-  "description": "Every 50th minute of the hour (Europe/Vilnius), reviews the active automation Draft PR in an isolated worktree after required CI checks complete, applies at most one surgical fix pass for verified Critical/High/in-scope Medium issues, posts a structured review comment with idempotency marker, and promotes passing PRs via gh pr ready (or fails closed to Draft + automation-failed).",
+  "description": "Every 50th minute of the hour (Europe/Vilnius), claims review-in-progress after required CI checks complete, reviews the active automation Draft PR in an isolated worktree, applies at most one surgical fix pass for verified Critical/High/in-scope Medium issues (plus piggyback objective Low fixes), posts a structured review comment with idempotency marker, and promotes passing PRs via gh pr ready (or fails closed to Draft + automation-failed).",
   "display_name": "Automation: PR Review & Fix",
   "agent_permissions": {
     "workspace_uris": [
@@ -27,6 +27,9 @@
       "command(gh issue list)",
       "command(gh issue view)",
       "command(regex:gh issue edit [0-9]+ --add-label \"?automation-failed\"?)",
+      "command(regex:gh issue edit [0-9]+ --add-label \"?review-in-progress\"?)",
+      "command(regex:gh issue edit [0-9]+ --remove-label \"?review-in-progress\"?)",
+      "command(regex:gh issue edit [0-9]+ --remove-label \"?review-in-progress\"? --add-label \"?automation-failed\"?)",
       "command(git fetch)",
       "command(git worktree)",
       "command(regex:git -C worktrees/review-pr-[0-9]+ status)",

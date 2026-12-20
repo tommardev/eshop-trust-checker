@@ -410,6 +410,11 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       );
     }
 
+    assert.ok(
+      plannerRunbook.includes('review-in-progress'),
+      'Issue Planner runbook must include "review-in-progress" in Core 1b open-issue lock check',
+    );
+
     assert.strictEqual(
       plannerRunbook.includes('WhoisChecker'),
       false,
@@ -481,6 +486,11 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
         `Issue Implementer runbooks must include "${token}"`,
       );
     }
+
+    assert.ok(
+      implementerRunbook.includes('review-in-progress'),
+      'Issue Implementer runbook must include "review-in-progress" in Core 1b open-issue lock check',
+    );
 
     assert.strictEqual(
       implementerRunbook.includes('WhoisChecker'),
@@ -603,6 +613,28 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       );
     }
 
+    const requiredReviewerSpecificTokens = [
+      '`automation-failed`, `in-progress`, `planning-in-progress`, or `review-in-progress`',
+      '`gh issue edit <ISSUE_NUM> --add-label "review-in-progress"`',
+      '`gh issue edit <ISSUE_NUM> --remove-label "review-in-progress" --add-label "automation-failed"`',
+      '`gh issue edit <ISSUE_NUM> --remove-label "review-in-progress"`',
+      '`gh issue edit <ISSUE_NUM> --add-label "automation-failed"`',
+      '1–3 objective, mechanical, zero-risk Low',
+      'piggyback',
+      'never create a standalone fix commit',
+      'Nit:',
+      'Drop (Always)',
+      'subjective style or naming preferences',
+      'untouched lines or files',
+    ] as const;
+
+    for (const token of requiredReviewerSpecificTokens) {
+      assert.ok(
+        reviewerRunbook.includes(token),
+        `PR Review & Fix runbook must include "${token}"`,
+      );
+    }
+
     assert.strictEqual(
       reviewerRunbook.includes('WhoisChecker'),
       false,
@@ -662,6 +694,7 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
     }
 
     const forbiddenExactGrants = [
+      'command(gh issue edit)',
       'command(git push)',
       'command(git -C)',
       'command(git add)',
@@ -717,6 +750,20 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       grants.some((g) => g.includes('gh pr ready')),
       'PR Review & Fix access_grants must include gh pr ready grant',
     );
+
+    const requiredIssueEditGrants = [
+      'command(regex:gh issue edit [0-9]+ --add-label "?automation-failed"?)',
+      'command(regex:gh issue edit [0-9]+ --add-label "?review-in-progress"?)',
+      'command(regex:gh issue edit [0-9]+ --remove-label "?review-in-progress"?)',
+      'command(regex:gh issue edit [0-9]+ --remove-label "?review-in-progress"? --add-label "?automation-failed"?)',
+    ] as const;
+
+    for (const grant of requiredIssueEditGrants) {
+      assert.ok(
+        grants.includes(grant),
+        `PR Review & Fix access_grants must include scoped grant "${grant}"`,
+      );
+    }
   });
 
   it('enforces global grant safety and regex hygiene across all automation templates', () => {
@@ -769,8 +816,28 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
           false,
           `${relPath} regex grant must not contain literal spaces inside parenthesized groups (use \\s): ${grant}`,
         );
+        let inQuotes = false;
+        let inCharClass = false;
+        let hasSpaceInsideQuotes = false;
+        for (let i = 0; i < pattern.length; i += 1) {
+          const ch = pattern[i];
+          if (ch === '\\') {
+            i += 1;
+            continue;
+          }
+          if (ch === '[' && !inCharClass) {
+            inCharClass = true;
+          } else if (ch === ']' && inCharClass) {
+            inCharClass = false;
+          } else if (ch === '"' && !inCharClass) {
+            inQuotes = !inQuotes;
+          } else if (ch === ' ' && inQuotes) {
+            hasSpaceInsideQuotes = true;
+            break;
+          }
+        }
         assert.strictEqual(
-          /"[^"]* [^"]*"/.test(pattern),
+          hasSpaceInsideQuotes,
           false,
           `${relPath} regex grant must not contain literal spaces inside quoted tokens (use \\s): ${grant}`,
         );
@@ -924,6 +991,13 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       'gh pr comment 52 --body-file worktrees/review-pr-52/.gh-review-body.md',
       'gh pr ready 52',
       'gh issue edit 45 --add-label "automation-failed"',
+      'gh issue edit 45 --add-label automation-failed',
+      'gh issue edit 45 --add-label "review-in-progress"',
+      'gh issue edit 45 --add-label review-in-progress',
+      'gh issue edit 45 --remove-label "review-in-progress"',
+      'gh issue edit 45 --remove-label review-in-progress',
+      'gh issue edit 45 --remove-label "review-in-progress" --add-label "automation-failed"',
+      'gh issue edit 45 --remove-label review-in-progress --add-label automation-failed',
       'git worktree remove --force worktrees/review-pr-52',
     ] as const;
 
@@ -940,6 +1014,16 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       'gh pr checkout 52',
       'gh issue comment 45 --body "blocked"',
       'gh issue create --title "follow up"',
+      'gh issue edit 45 --add-label "priority"',
+      'gh issue edit 45 --add-label priority',
+      'gh issue edit 45 --add-label "plan-ready"',
+      'gh issue edit 45 --remove-label "implemented"',
+      'gh issue edit 45 --remove-label implemented',
+      'gh issue edit 45 --remove-label "review-in-progress" --add-label "priority"',
+      'gh issue edit 45 --remove-label "review-in-progress" --add-label "plan-ready"',
+      'gh issue edit 45 --title "hijacked"',
+      'gh label create review-in-progress',
+      'gh label create automation-failed',
       'npm install lodash',
     ] as const;
 
@@ -1120,6 +1204,16 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
         `_shared.md must include shared preamble token "${token}"`,
       );
     }
+
+    assert.ok(
+      sharedRunbook.includes('8 workflow labels'),
+      '_shared.md must document 8 pre-created workflow labels',
+    );
+    assert.strictEqual(
+      sharedRunbook.includes('7 workflow labels'),
+      false,
+      '_shared.md must not retain stale 7 workflow labels count',
+    );
 
     const templatePaths = [
       '.agents/automations/antigravity/automation-issue-planner/automation.template.json',
