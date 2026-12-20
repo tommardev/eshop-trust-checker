@@ -614,11 +614,11 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
     }
 
     const requiredReviewerSpecificTokens = [
-      'review-in-progress',
-      'gh issue edit <ISSUE_NUM> --add-label "review-in-progress"',
-      'gh issue edit <ISSUE_NUM> --remove-label "review-in-progress" --add-label "automation-failed"',
-      'gh issue edit <ISSUE_NUM> --remove-label "review-in-progress"',
-      'gh issue edit <ISSUE_NUM> --add-label "automation-failed"',
+      '`automation-failed`, `in-progress`, `planning-in-progress`, or `review-in-progress`',
+      '`gh issue edit <ISSUE_NUM> --add-label "review-in-progress"`',
+      '`gh issue edit <ISSUE_NUM> --remove-label "review-in-progress" --add-label "automation-failed"`',
+      '`gh issue edit <ISSUE_NUM> --remove-label "review-in-progress"`',
+      '`gh issue edit <ISSUE_NUM> --add-label "automation-failed"`',
       '1–3 objective, mechanical, zero-risk Low',
       'piggyback',
       'never create a standalone fix commit',
