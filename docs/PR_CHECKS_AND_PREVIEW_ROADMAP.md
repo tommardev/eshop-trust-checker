@@ -164,16 +164,17 @@ Protect the repo against vulnerable packages, leaked secrets, and SSRF/XSS regre
     3. Note: Keep `docs/AUTOMATION_WORKFLOW.md` Core 1a in mind—Dependabot PRs count as open PRs and pause issue automations until merged or closed.
   - **Verify:** Offline contract tests in `tests/governance/dependabot-and-codeowners.test.ts` pass and Dependabot alerts show enabled (`gh api repos/tommardev/eshop-trust-checker/vulnerability-alerts`).
 
-- [ ] **4.2 Add dependency vulnerability audit gate (`npm audit`)**
-  - **Files:** `.github/workflows/ci.yml` (or `.github/workflows/security.yml`)
+- [x] **4.2 Add dependency vulnerability audit gate (`npm audit`)**
+  - **Status:** Implemented in Issue `#17` — the `audit` job in `.github/workflows/security.yml` runs `npm ci --ignore-scripts` and `npm audit --audit-level=high` on `pull_request` (`main`, Draft-PR compatible), `push` (`main`), weekly schedule (`37 4 * * 1`), and `workflow_dispatch` with minimal `permissions: { contents: read }`, `timeout-minutes: 10`, 40-char SHA-pinned `actions/checkout` (`persist-credentials: false`) and `actions/setup-node` (Node `24`, `cache: 'npm'`), and an `if: always()` `$GITHUB_STEP_SUMMARY` table (`0` baseline high/critical advisories).
+  - **Files:** `.github/workflows/security.yml`, `tests/workflows/security-workflow.test.ts`
   - **Steps:**
     1. Run `npm audit --audit-level=high` locally first to confirm zero baseline high/critical vulnerabilities (use Sonatype MCP if any package needs upgrading).
     2. Add an `audit` job running `npm audit --audit-level=high` on PRs and weekly schedule, using minimal `permissions: { contents: read }`, `timeout-minutes: 10`, SHA-pinned actions, and `persist-credentials: false`.
   - **Verify:** `audit` job passes cleanly on `main`.
 
-- [ ] **4.3 Add optional PR-time secret scanning (`Gitleaks`)**
-  - **Status:** `.env.example` (added in `#15`) and GitHub Secret Scanning + Push Protection are **already enabled** (see `docs/REPO_AND_HOSTING_CONFIG.md`); adding PR-time Gitleaks in `.github/workflows/security.yml` remains optional/pending (tracked in Issue `#17`).
-  - **Files:** `.github/workflows/security.yml`
+- [x] **4.3 Add optional PR-time secret scanning (`Gitleaks`)**
+  - **Status:** Implemented in Issue `#17` — `.github/workflows/security.yml` adds the parallel `gitleaks` job (`gitleaks/gitleaks-action@v3.0.0`, `fetch-depth: 0`, `GITHUB_TOKEN`, read-only `contents: read` + `pull-requests: read`, `GITLEAKS_ENABLE_COMMENTS: 'false'`, no `GITLEAKS_LICENSE`, `timeout-minutes: 10`, and `if: always()` `$GITHUB_STEP_SUMMARY`) alongside GitHub's native Secret Scanning, Push Protection, and empty `.env.example` (added in `#15`).
+  - **Files:** `.github/workflows/security.yml`, `tests/workflows/security-workflow.test.ts`
   - **Steps:**
     1. Add an optional PR-time Gitleaks check (`gitleaks/gitleaks-action` and `actions/checkout` pinned to 40-char commit SHAs, with `fetch-depth: 0`, `persist-credentials: false`, `permissions: { contents: read }`, `timeout-minutes: 10`, and `GITHUB_TOKEN`) to complement GitHub's already-enabled Secret Scanning and Push Protection.
     2. Keep `.env.example` limited to empty variable names only (zero real secrets).
@@ -267,3 +268,4 @@ Add these once UI components (`#7`, `#8`), `/api/check` (`#6`), and test suite (
 | 2026-12-04 | 4.1, 5.2, 5.3 | `feat/issue-16-dependabot-pr-template-codeowners-and-pr-hygiene` (Issue #16) | Added `.github/dependabot.yml` (weekly grouped `npm` + `github-actions` `minor`/`patch` updates with `chore` + `scope` prefixes and Next 15 / React 18 / ESLint 8 major-version ignores), `.github/CODEOWNERS` (`* @tommardev`), evidence-first `## Context (AI Layer & Docs)` + `## AI Assistance Disclosure` PR template & Sidecar 2 alignment, zero-dependency Layer-3 `scripts/validate-pr-hygiene.mjs` + Draft-PR-compatible `.github/workflows/pr-hygiene.yml`, and offline workflow/validator/governance tests. |
 | 2026-12-15 | 1.1, 2.1, 4.1 | PR #69 (Issue #68) | Hardened `.github/dependabot.yml` (`03:00 UTC` Monday schedule, `npm`/`github-actions` `cooldown` windows, global `npm` `version-update:semver-major` ignore, `@types/node` `>= 25.0.0` guard) and unified Node `24.x` LTS (`engines.node: "24.x"`, `@types/node` `^24.19.5`); replaced hardcoded `actions/setup-node` SHA test assertion in `preview-smoke-workflow.test.ts` with a 40-char SHA + SemVer regex. |
 | 2026-12-16 | 5.4 | Issue #76 | Promoted `PR Hygiene` to the 6th required status check on `Protect main` Ruleset `28117663` (`docs/REPO_AND_HOSTING_CONFIG.md`, `tests/workflows/pr-hygiene-workflow.test.ts`), and synced Antigravity `2.41.1` 6-element automation templates, flexible `Preamble & Operating Rules`, and Pointer-to-SSOT prompts/docs. |
+| 2026-12-21 | 4.2, 4.3 | `feat/issue-17-security-gitleaks-and-npm-audit-workflow` (Issue #17) | Added hardened `.github/workflows/security.yml` (`Security`) with parallel `gitleaks` (`gitleaks/gitleaks-action@v3.0.0`, `fetch-depth: 0`, read-only `contents: read` + `pull-requests: read`, `GITLEAKS_ENABLE_COMMENTS: 'false'`, no `GITLEAKS_LICENSE`) and `audit` (`npm ci --ignore-scripts`, `npm audit --audit-level=high`, `contents: read`) jobs, `if: always()` `$GITHUB_STEP_SUMMARY` tables, offline `tests/workflows/security-workflow.test.ts`, live `Security` badge in `README.md`, and `docs/REPO_AND_HOSTING_CONFIG.md` sync. |

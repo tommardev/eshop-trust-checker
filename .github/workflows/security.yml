@@ -1,0 +1,113 @@
+# Security & supply-chain checks (docs/PR_CHECKS_AND_PREVIEW_ROADMAP.md Tasks 4.2 & 4.3).
+# Runs PR-time/scheduled Gitleaks secret scanning and npm audit (--audit-level=high)
+# in parallel on pull requests (including Draft PRs), pushes to main, a weekly schedule,
+# and manual dispatch.
+name: Security
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+  schedule:
+    - cron: '37 4 * * 1'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  gitleaks:
+    name: gitleaks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - name: Checkout repository
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Scan repository for secrets
+        id: gitleaks
+        uses: gitleaks/gitleaks-action@e0c47f4f8be36e29cdc102c57e68cb5cbf0e8d1e # v3.0.0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITLEAKS_ENABLE_COMMENTS: 'false'
+
+      - name: Summarize run
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          CHECKOUT_OUTCOME: ${{ steps.checkout.outcome }}
+          GITLEAKS_OUTCOME: ${{ steps.gitleaks.outcome }}
+          GITLEAKS_EXIT_CODE: ${{ steps.gitleaks.outputs.exit-code }}
+        run: |
+          {
+            echo "### Security Summary (gitleaks)"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Trigger | \`${EVENT_NAME}\` |"
+            echo "| Checkout (fetch-depth: 0) | \`${CHECKOUT_OUTCOME:-skipped}\` |"
+            echo "| Gitleaks scan | \`${GITLEAKS_OUTCOME:-skipped}\` |"
+            echo "| Gitleaks exit code | \`${GITLEAKS_EXIT_CODE:-n/a}\` |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+
+  audit:
+    name: audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: '24'
+          cache: 'npm'
+
+      - name: Install dependencies (scripts disabled)
+        id: install
+        run: npm ci --ignore-scripts
+
+      - name: Run npm dependency audit (high+)
+        id: audit
+        run: npm audit --audit-level=high
+
+      - name: Summarize run
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          NODE_VERSION: ${{ steps.setup-node.outputs.node-version }}
+          NPM_CACHE_HIT: ${{ steps.setup-node.outputs.cache-hit }}
+          INSTALL_OUTCOME: ${{ steps.install.outcome }}
+          AUDIT_OUTCOME: ${{ steps.audit.outcome }}
+        run: |
+          {
+            echo "### Security Summary (audit)"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Trigger | \`${EVENT_NAME}\` |"
+            echo "| Node.js | \`${NODE_VERSION:-n/a}\` |"
+            echo "| npm cache hit | \`${NPM_CACHE_HIT:-false}\` |"
+            echo "| npm ci --ignore-scripts | \`${INSTALL_OUTCOME:-skipped}\` |"
+            echo "| npm audit --audit-level=high | \`${AUDIT_OUTCOME:-skipped}\` |"
+          } | tee -a "$GITHUB_STEP_SUMMARY"

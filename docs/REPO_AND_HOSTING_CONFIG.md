@@ -63,13 +63,13 @@ This document is the authoritative live instance-specific operations inventory f
 | `NEXT_PUBLIC_APP_VERSION` | Build-time injection via `next.config.mjs` (reads `package.json` `version`) | Automatic (no manual env var needed) | Exposes Pre-1.0 app version to UI/runtime via `getAppVersion()` (`src/lib/app-version.ts`) |
 | `NEXT_TELEMETRY_DISABLED` | GitHub Actions CI env (`.github/workflows/ci.yml`) | Set to `'1'` in CI | Disables Next.js telemetry during CI runs |
 | `VERCEL` *(platform-provided)* | Set automatically to `'1'` by Vercel runtime | Automatic on Vercel | Checked by `src/app/api/sync-blacklist/route.ts` to log a warning if `SYNC_BLACKLIST_SECRET` is missing on Vercel |
-| `GITHUB_TOKEN` *(platform-provided)* | Built-in GitHub Actions token | Automatic in GitHub Actions | Used by `.github/workflows/preview-smoke.yml` (publish `smoke` commit status), `.github/workflows/release-please.yml` (open Release PR / create release), and `.github/workflows/loc-badge.yml` (publish single-commit orphan `badges` branch on `push`/`workflow_dispatch`) |
+| `GITHUB_TOKEN` *(platform-provided)* | Built-in GitHub Actions token | Automatic in GitHub Actions | Used by `.github/workflows/preview-smoke.yml` (publish `smoke` commit status), `.github/workflows/release-please.yml` (open Release PR / create release), `.github/workflows/loc-badge.yml` (publish single-commit orphan `badges` branch on `push`/`workflow_dispatch`), and `.github/workflows/security.yml` (read-only PR commit listing for Gitleaks scan) |
 
 ---
 
 ## 5. Active Workflows Inventory
 
-Only the 6 active workflows currently present in `.github/workflows/` are listed below:
+Only the 7 active workflows currently present in `.github/workflows/` are listed below:
 
 | Workflow File | Name | Triggers | Check / Status Name(s) | Required on main? | Purpose |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -79,6 +79,7 @@ Only the 6 active workflows currently present in `.github/workflows/` are listed
 | [`.github/workflows/release-please.yml`](../.github/workflows/release-please.yml) | `Release Please` | `push` (`main`), `workflow_dispatch` | `Release Please` | No | Pre-1.0 SemVer Release PR and git tag / GitHub Release automation (`release-please-config.json`) |
 | [`.github/workflows/loc-badge.yml`](../.github/workflows/loc-badge.yml) | `LOC & Agentic Metrics` | `push` & `pull_request` (`main`), `workflow_dispatch` | `Metrics Preview (PR)`, `Publish Metrics Badges` | No (informational) | Zero-dependency SLOC & agentic metrics summary on PRs (`contents: read`) and Shields.io badge JSON publishing to single-commit orphan `badges` branch on `main` (`contents: write`) |
 | [`.github/workflows/pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) | `PR Hygiene` | `pull_request` (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`) | `PR Hygiene` | Yes (`1` check) | Draft-PR-compatible Layer-3 PR hygiene check validating Conventional Commit PR titles, PR commit range (`validate-commit-msg.mjs`), PR-body `Context:` preservation, and Pre-1.0 manual version/changelog guards |
+| [`.github/workflows/security.yml`](../.github/workflows/security.yml) | `Security` | `pull_request` & `push` (`main`), weekly schedule (`37 4 * * 1`), `workflow_dispatch` | `gitleaks`, `audit` | No (informational) | Parallel PR-time & scheduled Gitleaks secret scanning (`fetch-depth: 0`, `GITLEAKS_ENABLE_COMMENTS: 'false'`) and `npm audit --audit-level=high` dependency vulnerability audit |
 
 ---
 
