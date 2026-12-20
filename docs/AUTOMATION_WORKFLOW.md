@@ -146,7 +146,7 @@ All three automations share a single source of truth for `Preamble & Operating R
 - **Git Template**: `.agents/automations/antigravity/automation-issue-implementer/automation.template.json`
 - **Runbook**: `.agents/automations/runbooks/issue-implementer.md` (with `_shared.md`)
 - **Synced Local Location (Antigravity adapter)**: `~/.gemini/config/sidecars/automation-issue-implementer/sidecar.json`
-- **Default Model**: `gemini-4-neon-medium` (override at sync time via `-ImplementerModel`)
+- **Default Model**: `gemini-4-neon-high` (override at sync time via `-ImplementerModel`)
 - **Schedule**: `CRON_TZ=Europe/Vilnius 30 * * * *` (Hourly at `:30`)
 - **Restart Policy**: `always`
 - **Execution Flow**:
@@ -188,7 +188,7 @@ All three automations share a single source of truth for `Preamble & Operating R
 - **Git Template**: `.agents/automations/antigravity/automation-pr-review-and-fix/automation.template.json`
 - **Runbook**: `.agents/automations/runbooks/pr-review-and-fix.md` (with `_shared.md`)
 - **Synced Local Location (Antigravity adapter)**: `~/.gemini/config/sidecars/automation-pr-review-and-fix/sidecar.json`
-- **Default Model**: `gemini-4-neon-high` (independent from Issue Implementer's `gemini-4-neon-medium`; override at sync time via `-ReviewerModel`)
+- **Default Model**: `gemini-4-carbon-high` (independent from Issue Implementer's `gemini-4-neon-high`; override at sync time via `-ReviewerModel`)
 - **Schedule**: `CRON_TZ=Europe/Vilnius 50 * * * *` (Hourly at `:50`)
 - **Restart Policy**: `always`
 - **Execution Flow**:

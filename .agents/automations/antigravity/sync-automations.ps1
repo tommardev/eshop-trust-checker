@@ -6,8 +6,8 @@ param(
     [string]$ConfigPath = (Join-Path $HOME '.gemini' 'config' 'config.json'),
     [string]$RepoPath = '',
     [string]$PlannerModel = 'gemini-4-neon-high',
-    [string]$ImplementerModel = 'gemini-4-neon-medium',
-    [string]$ReviewerModel = 'gemini-4-neon-high',
+    [string]$ImplementerModel = 'gemini-4-neon-high',
+    [string]$ReviewerModel = 'gemini-4-carbon-high',
     [string]$CronZone = 'Europe/Vilnius',
     [switch]$DisableAll,
     [switch]$SkipConfigSync
