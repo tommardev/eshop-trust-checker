@@ -35,8 +35,8 @@ All schedules default to `Europe/Vilnius` and run cooperatively on staggered hou
 | Automation ID | Display Name | Schedule | Role | Runbook | Default Model |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | `automation-issue-planner` | `Automation: Issue Planner` | `:10` (`10 * * * *`) | Planner — writes `.agents/plans/issue-<N>-<slug>.md` with 2-tier verification | [`.agents/automations/runbooks/issue-planner.md`](./runbooks/issue-planner.md) | `gemini-4-neon-high` (override via `-PlannerModel`) |
-| `automation-issue-implementer` | `Automation: Issue Implementer` | `:30` (`30 * * * *`) | Implementer — executes plan phases in an isolated worktree and opens a Draft PR | [`.agents/automations/runbooks/issue-implementer.md`](./runbooks/issue-implementer.md) | `gemini-4-neon-medium` (override via `-ImplementerModel`) |
-| `automation-pr-review-and-fix` | `Automation: PR Review & Fix` | `:50` (`50 * * * *`) | Reviewer & Fixer — reviews Draft PR after required CI checks complete, applies at most 1 surgical fix pass, and promotes via `gh pr ready` (or fails closed) | [`.agents/automations/runbooks/pr-review-and-fix.md`](./runbooks/pr-review-and-fix.md) | `gemini-4-neon-high` (override via `-ReviewerModel`) |
+| `automation-issue-implementer` | `Automation: Issue Implementer` | `:30` (`30 * * * *`) | Implementer — executes plan phases in an isolated worktree and opens a Draft PR | [`.agents/automations/runbooks/issue-implementer.md`](./runbooks/issue-implementer.md) | `gemini-4-neon-high` (override via `-ImplementerModel`) |
+| `automation-pr-review-and-fix` | `Automation: PR Review & Fix` | `:50` (`50 * * * *`) | Reviewer & Fixer — reviews Draft PR after required CI checks complete, applies at most 1 surgical fix pass, and promotes via `gh pr ready` (or fails closed) | [`.agents/automations/runbooks/pr-review-and-fix.md`](./runbooks/pr-review-and-fix.md) | `gemini-4-carbon-high` (override via `-ReviewerModel`) |
 
 ---
 
@@ -85,8 +85,8 @@ pwsh -File .agents/automations/antigravity/sync-automations.ps1
 | `-ConfigPath` | `~/.gemini/config/config.json` | Live Antigravity user config file (`enabled` state + preserved `projectId`) |
 | `-RepoPath` | Auto-detected repo root | Override forward-slash repository path injected into `${REPO_PATH}` |
 | `-PlannerModel` | `gemini-4-neon-high` | Override model used by `automation-issue-planner` |
-| `-ImplementerModel` | `gemini-4-neon-medium` | Override model used by `automation-issue-implementer` |
-| `-ReviewerModel` | `gemini-4-neon-high` | Override independent model used by `automation-pr-review-and-fix` |
+| `-ImplementerModel` | `gemini-4-neon-high` | Override model used by `automation-issue-implementer` |
+| `-ReviewerModel` | `gemini-4-carbon-high` | Override independent model used by `automation-pr-review-and-fix` |
 | `-CronZone` | `Europe/Vilnius` | Override IANA timezone injected into `${CRON}` (`CRON_TZ=<IANA>`) |
 | `-DisableAll` | `$false` | Force `enabled: false` on all 3 repo automations in `config.json` without touching unrelated entries |
 | `-SkipConfigSync` | `$false` | Render local `sidecar.json` files without reading, backing up, or modifying `config.json` |
