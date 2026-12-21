@@ -50,6 +50,7 @@ jobs:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
           queries: security-extended
+          config-file: ./.github/codeql/codeql-config.yml
 
       - name: Perform CodeQL Analysis
         id: analyze
@@ -75,6 +76,7 @@ jobs:
             echo "| Language | \`${LANGUAGE}\` |"
             echo "| Build mode | \`${BUILD_MODE}\` |"
             echo "| Query suite | \`security-extended\` |"
+            echo "| Config file | \`./.github/codeql/codeql-config.yml\` |"
             echo "| Initialize CodeQL | \`${INIT_OUTCOME:-skipped}\` |"
             echo "| Perform CodeQL Analysis | \`${ANALYZE_OUTCOME:-skipped}\` |"
           } | tee -a "$GITHUB_STEP_SUMMARY"

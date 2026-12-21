@@ -426,8 +426,8 @@ describe('.github/workflows/security.yml contract', () => {
 
     const section5Text = hostingConfig.slice(section5Index);
     assert.ok(
-      section5Text.includes('Only the 7 active workflows currently present in `.github/workflows/`'),
-      'Section 5 Active Workflows Inventory must reflect 7 active workflows',
+      section5Text.includes('Only the 8 active workflows currently present in `.github/workflows/`'),
+      'Section 5 Active Workflows Inventory must reflect 8 active workflows',
     );
 
     const securityRow = splitLines(section5Text).find((line) =>

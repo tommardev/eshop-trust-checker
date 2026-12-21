@@ -5,6 +5,8 @@ import { VvtatChecker } from './vvtat-checker.ts';
 export class Security {
   public static readonly MAX_PAYLOAD_BYTES = 2 * 1024 * 1024; // 2 MB
   public static readonly DEFAULT_TIMEOUT_MS = 4000;
+  public static readonly MAX_REDIRECTS = 5;
+  private static readonly REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
 
   /**
    * Patikrina ar IP adresas yra privatus, ciklinis (loopback) arba debesijos metaduomenų adresas
@@ -175,82 +177,125 @@ export class Security {
     const timeoutMs = options?.timeoutMs ?? this.DEFAULT_TIMEOUT_MS;
     const maxBytes = options?.maxBytes ?? this.MAX_PAYLOAD_BYTES;
 
-    let parsedUrl: URL;
+    let currentUrl: URL;
     try {
-      parsedUrl = new URL(urlStr);
+      currentUrl = new URL(urlStr);
     } catch {
       return { ok: false, status: 400, text: '' };
     }
 
-    if (parsedUrl.protocol !== 'http:' && parsedUrl.protocol !== 'https:') {
+    if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
       return { ok: false, status: 400, text: '' };
-    }
-
-    const hostCheck = await this.validateHostname(parsedUrl.hostname);
-    if (!hostCheck.safe) {
-      return { ok: false, status: 403, text: hostCheck.reason || 'SSRF apsauga' };
     }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
-      const response = await fetch(parsedUrl.toString(), {
-        headers: {
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) EShopTrustChecker/1.0',
-          'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-          ...(options?.headers || {})
-        },
-        signal: controller.signal
-      });
+      for (let redirectCount = 0; ; redirectCount += 1) {
+        if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
+          return { ok: false, status: 400, text: '' };
+        }
 
-      const contentLength = response.headers.get('content-length');
-      if (contentLength && parseInt(contentLength, 10) > maxBytes) {
-        return { ok: false, status: 413, text: 'Atsakymo dydis viršija leistiną 2MB ribą.' };
-      }
+        if (controller.signal.aborted) {
+          return { ok: false, status: 504, text: '' };
+        }
 
-      if (!response.body) {
-        const text = await response.text();
-        return { ok: response.ok, status: response.status, text: text.slice(0, maxBytes) };
-      }
+        const hostCheck = await this.validateHostname(currentUrl.hostname);
+        if (!hostCheck.safe) {
+          return { ok: false, status: 403, text: hostCheck.reason || 'SSRF apsauga' };
+        }
 
-      // Streamed reading with strict size limit
-      const reader = response.body.getReader();
-      const chunks: Uint8Array[] = [];
-      let totalBytes = 0;
+        if (controller.signal.aborted) {
+          return { ok: false, status: 504, text: '' };
+        }
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        if (value) {
-          totalBytes += value.byteLength;
-          if (totalBytes > maxBytes) {
-            await reader.cancel('Atsakymo dydžio riba viršyta');
+        const response = await fetch(currentUrl.toString(), {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) EShopTrustChecker/1.0',
+            'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
+            ...(options?.headers || {})
+          },
+          redirect: 'manual',
+          signal: controller.signal
+        });
+
+        if (this.REDIRECT_STATUSES.has(response.status)) {
+          const location = response.headers.get('location');
+          await response.body?.cancel().catch(() => {});
+
+          if (!location) {
+            return { ok: false, status: response.status, text: '' };
+          }
+
+          if (redirectCount >= this.MAX_REDIRECTS) {
+            return { ok: false, status: 508, text: 'Viršytas maksimalus nukreipimų skaičius.' };
+          }
+
+          let nextUrl: URL;
+          try {
+            nextUrl = new URL(location, currentUrl);
+          } catch {
+            return { ok: false, status: 400, text: '' };
+          }
+
+          if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
+            return { ok: false, status: 400, text: '' };
+          }
+
+          currentUrl = nextUrl;
+          continue;
+        }
+
+        const contentLength = response.headers.get('content-length');
+        if (contentLength && parseInt(contentLength, 10) > maxBytes) {
+          await response.body?.cancel().catch(() => {});
+          return { ok: false, status: 413, text: 'Atsakymo dydis viršija leistiną 2MB ribą.' };
+        }
+
+        if (!response.body) {
+          const text = await response.text();
+          return { ok: response.ok, status: response.status, text: text.slice(0, maxBytes) };
+        }
+
+        // Streamed reading with strict size limit
+        const reader = response.body.getReader();
+        const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
+
+        while (true) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          if (value) {
+            totalBytes += value.byteLength;
+            if (totalBytes > maxBytes) {
+              await reader.cancel('Atsakymo dydžio riba viršyta');
+              break;
+            }
+            chunks.push(value);
+          }
+        }
+
+        const decoder = new TextDecoder('utf-8');
+        const combined = new Uint8Array(Math.min(totalBytes, maxBytes));
+        let offset = 0;
+        for (const chunk of chunks) {
+          if (offset + chunk.byteLength > combined.length) {
+            const slice = chunk.subarray(0, combined.length - offset);
+            combined.set(slice, offset);
+            offset += slice.byteLength;
             break;
           }
-          chunks.push(value);
+          combined.set(chunk, offset);
+          offset += chunk.byteLength;
         }
-      }
 
-      const decoder = new TextDecoder('utf-8');
-      const combined = new Uint8Array(Math.min(totalBytes, maxBytes));
-      let offset = 0;
-      for (const chunk of chunks) {
-        if (offset + chunk.byteLength > combined.length) {
-          const slice = chunk.subarray(0, combined.length - offset);
-          combined.set(slice, offset);
-          offset += slice.byteLength;
-          break;
-        }
-        combined.set(chunk, offset);
-        offset += chunk.byteLength;
+        return {
+          ok: response.ok,
+          status: response.status,
+          text: decoder.decode(combined)
+        };
       }
-
-      return {
-        ok: response.ok,
-        status: response.status,
-        text: decoder.decode(combined)
-      };
     } catch {
       return { ok: false, status: 504, text: '' };
     } finally {
