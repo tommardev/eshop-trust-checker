@@ -53,7 +53,7 @@ Vartotojai, ieškodami prekių internete (pvz., perkant auksą, elektroniką, dr
 
 ## 🛠️ Siūlomas Technologinis Stekas
 
-* **Frontend**: Next.js 14+ (App Router), React, Tailwind CSS, TypeScript, Lucide Icons, Shadcn UI.
+* **Frontend**: Next.js 15.5.x (App Router), React, Tailwind CSS, TypeScript, Lucide Icons, Shadcn UI.
 * **Backend / API**: Next.js API Routes / Node.js mikroservisas:
   * HTML Scraper & Parser (`cheerio` / `playwright` metaduomenų analizei).
   * Domain & SSL Inspector (`tls`, `whois-json` / RDAP).

@@ -7,7 +7,7 @@
 
 `eshop-trust-checker` is an automated Lithuanian e-commerce trust and compliance audit engine. It evaluates online shops against VVTAT 5 golden consumer rules, official court-ordered blocked domain lists, state enterprise registry (JAR) company code validation via Modulo 11, domain age (WHOIS/RDAP), and HTML scraping for legal disclosures and return policies.
 
-**Stack:** Next.js 15.5.29 (App Router), React 18.3.1, TypeScript 5.6.3, Tailwind CSS 3.4.14, Cheerio 1.0.0.
+**Stack:** Next.js 15.5.x (App Router), React 18.x, TypeScript 5.6.x, Tailwind CSS 3.4.x, Cheerio 1.x (see `package.json` for exact versions).
 **Hosting & Live Config:** See `docs/REPO_AND_HOSTING_CONFIG.md` for live repo governance, Vercel hosting/preview state, configured env/secrets status, and active workflows.
 
 ## Precedence

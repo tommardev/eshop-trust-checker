@@ -409,8 +409,12 @@ describe('.github/workflows/security.yml contract', () => {
 
     const section2Text = hostingConfig.slice(section2Index, section3Index);
     assert.ok(
-      section2Text.includes('Required Status Checks (`6`)'),
-      'Section 2 Branch Ruleset must preserve Required Status Checks (`6`)',
+      section2Text.includes('Required Status Checks (`7`)'),
+      'Section 2 Branch Ruleset must list Required Status Checks (`7`)',
+    );
+    assert.ok(
+      section2Text.includes('`gitleaks`'),
+      'Section 2 Branch Ruleset must list gitleaks as a required status check',
     );
 
     const section5Index = hostingConfig.indexOf('## 5. Active Workflows Inventory');
@@ -436,10 +440,31 @@ describe('.github/workflows/security.yml contract', () => {
     assert.ok(securityRow.includes('`Security`'), 'Section 5 security.yml row must list workflow name Security');
     assert.ok(securityRow.includes('`gitleaks`'), 'Section 5 security.yml row must list gitleaks check');
     assert.ok(securityRow.includes('`audit`'), 'Section 5 security.yml row must list audit check');
-    assert.ok(
-      securityRow.includes('No (informational)'),
-      'Section 5 security.yml row must mark Security checks as No (informational)',
+    assert.match(
+      securityRow,
+      /\|\s*Yes\b[^|]*`gitleaks`[^|]*`audit`\s+informational/i,
+      'Section 5 security.yml row must mark gitleaks as required (Yes) and audit as informational',
     );
+    assert.strictEqual(
+      securityRow.includes('No (informational)'),
+      false,
+      'Section 5 security.yml row must not mark Security checks as No (informational)',
+    );
+
+    const gitleaksIgnoreLines = splitLines(readRepoText('.gitleaksignore')).filter(
+      (line) => !isBlankOrComment(line),
+    );
+    assert.ok(
+      gitleaksIgnoreLines.length > 0,
+      '.gitleaksignore must document the verified historical test-fixture fingerprints',
+    );
+    for (const fingerprint of gitleaksIgnoreLines) {
+      assert.match(
+        fingerprint,
+        /^[0-9a-f]{40}:[^:\s]+:[a-z0-9-]+:\d+$/,
+        `.gitleaksignore entries must be commit-pinned fingerprints (sha:file:rule:line): ${fingerprint}`,
+      );
+    }
 
     const envExampleLines = splitLines(readRepoText('.env.example'));
     const nonCommentEnvLines = envExampleLines.filter((line) => !isBlankOrComment(line));

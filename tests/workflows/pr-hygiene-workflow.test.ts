@@ -234,8 +234,8 @@ describe('.github/workflows/pr-hygiene.yml contract', () => {
 
     const section2Text = hostingConfig.slice(section2Index, section3Index);
     assert.ok(
-      section2Text.includes('Required Status Checks (`6`)'),
-      'Section 2 Branch Ruleset must list Required Status Checks (`6`)',
+      section2Text.includes('Required Status Checks (`7`)'),
+      'Section 2 Branch Ruleset must list Required Status Checks (`7`)',
     );
     assert.ok(
       section2Text.includes('PR Hygiene'),
