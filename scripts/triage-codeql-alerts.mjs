@@ -18,6 +18,11 @@ export const PRIORITY_LABEL = 'priority';
 
 const REPOSITORY_SLUG_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const BRANCH_NAME_REGEX = /^[A-Za-z0-9._/-]+$/;
+const UNSAFE_URL_MARKDOWN_REGEX = /[\s()<>[\]\\`]/;
+const NEXT_LINK_REL_REGEX = /;\s*rel\s*=\s*(?:"next"|'next'|next)(?:\s*;|\s*$)/i;
+const KNOWN_TRIAGE_LABELS = [...BASE_LABELS, PRIORITY_LABEL];
+const DECIMAL_DIGITS = '0123456789';
+const HEX_DIGITS = '0123456789abcdef';
 
 /** @type {Record<string, number>} */
 const SEVERITY_RANK = {
@@ -190,6 +195,95 @@ export function escapeMarkdownInline(value) {
 }
 
 /**
+ * Strips trailing `/` characters in linear time without unbounded regex backtracking.
+ *
+ * @param {string} value
+ * @returns {string}
+ */
+function stripTrailingSlashes(value) {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47 /* '/' */) {
+    end -= 1;
+  }
+  return end < value.length ? value.slice(0, end) : value;
+}
+
+/**
+ * Validates an HTTPS GitHub HTML URL and rejects Markdown link-injection characters.
+ *
+ * @param {string | null | undefined} rawUrl
+ * @returns {string | null}
+ */
+export function sanitizeGitHubHtmlUrl(rawUrl) {
+  const trimmed = String(rawUrl ?? '').trim();
+  if (!trimmed || UNSAFE_URL_MARKDOWN_REGEX.test(trimmed)) {
+    return null;
+  }
+
+  let parsed;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return null;
+  }
+
+  if (
+    parsed.protocol !== 'https:' ||
+    Boolean(parsed.username || parsed.password) ||
+    (parsed.hostname !== 'github.com' && !parsed.hostname.endsWith('.github.com'))
+  ) {
+    return null;
+  }
+
+  const serialized = parsed.toString();
+  if (UNSAFE_URL_MARKDOWN_REGEX.test(serialized)) {
+    return null;
+  }
+  return serialized;
+}
+
+/**
+ * Formats a non-negative integer via constant digit lookup so network taint cannot propagate.
+ *
+ * @param {number} value
+ * @returns {string}
+ */
+function formatUntaintedNonNegativeInt(value) {
+  let remaining =
+    typeof value === 'number' && Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
+  if (remaining === 0) {
+    return '0';
+  }
+  let out = '';
+  while (remaining > 0) {
+    const digit = remaining % 10;
+    out = `${DECIMAL_DIGITS[digit]}${out}`;
+    remaining = Math.trunc(remaining / 10);
+  }
+  return out;
+}
+
+/**
+ * Formats a lowercase hex prefix via constant hex lookup so network taint cannot propagate.
+ *
+ * @param {string} value
+ * @param {number} maxLength
+ * @returns {string}
+ */
+function formatUntaintedHexPrefix(value, maxLength) {
+  const raw = String(value ?? '').toLowerCase();
+  const limit = Math.min(raw.length, maxLength);
+  let out = '';
+  for (let i = 0; i < limit; i += 1) {
+    const idx = HEX_DIGITS.indexOf(raw[i]);
+    if (idx >= 0) {
+      out += HEX_DIGITS[idx];
+    }
+  }
+  return out;
+}
+
+/**
  * Normalizes a raw GitHub Code Scanning alert object.
  *
  * @param {RawCodeqlAlert} raw
@@ -340,8 +434,9 @@ export function renderTriageIssueBody({ alerts, fingerprint, branch, repository 
 
   const rows = sorted.map((alert) => {
     const alertLabel = `#${alert.number}`;
-    const alertCell = alert.htmlUrl.startsWith('https://')
-      ? `[${alertLabel}](${alert.htmlUrl})`
+    const safeAlertUrl = sanitizeGitHubHtmlUrl(alert.htmlUrl);
+    const alertCell = safeAlertUrl
+      ? `[${alertLabel}](${safeAlertUrl})`
       : escapeMarkdownInline(alertLabel);
     const locationRaw = alert.path
       ? `${alert.path}${alert.startLine !== null ? `:${alert.startLine}` : ''}`
@@ -417,16 +512,32 @@ export function renderRunSummary({
   dryRun,
   fingerprint,
 }) {
-  const issueCell =
-    issueNumber !== null
-      ? issueUrl && issueUrl.startsWith('https://')
-        ? `[#${issueNumber}](${issueUrl})`
-        : `#${issueNumber}`
-      : 'none';
-  const appliedCell =
-    appliedLabels.length > 0 ? appliedLabels.map((l) => `\`${escapeMarkdownInline(l)}\``).join(', ') : 'none';
+  const trimmedRepo = String(repository ?? '').trim();
+  const hasPositiveIssue =
+    typeof issueNumber === 'number' && Number.isSafeInteger(issueNumber) && issueNumber > 0;
+  const issueNumText = hasPositiveIssue ? formatUntaintedNonNegativeInt(issueNumber) : '';
+  const hasValidIssueUrl = Boolean(sanitizeGitHubHtmlUrl(issueUrl));
+  const issueCell = hasPositiveIssue
+    ? hasValidIssueUrl && REPOSITORY_SLUG_REGEX.test(trimmedRepo)
+      ? `[#${issueNumText}](https://github.com/${trimmedRepo}/issues/${issueNumText})`
+      : `#${issueNumText}`
+    : 'none';
+
+  /** @type {string[]} */
+  const canonicalApplied = [];
+  for (const label of appliedLabels) {
+    const lower = String(label ?? '').trim().toLowerCase();
+    const matchedKnown = KNOWN_TRIAGE_LABELS.find((known) => known.toLowerCase() === lower);
+    if (matchedKnown) {
+      canonicalApplied.push(`\`${matchedKnown}\``);
+    }
+  }
+  const appliedCell = canonicalApplied.length > 0 ? canonicalApplied.join(', ') : 'none';
   const missingCell =
     missingLabels.length > 0 ? missingLabels.map((l) => `\`${escapeMarkdownInline(l)}\``).join(', ') : 'none';
+  const safeOpenCount = formatUntaintedNonNegativeInt(openAlertsCount);
+  const safeHighOrCriticalCount = formatUntaintedNonNegativeInt(highOrCriticalCount);
+  const safeFingerprintPrefix = formatUntaintedHexPrefix(fingerprint, 12);
 
   return [
     '| Metric | Value |',
@@ -435,11 +546,11 @@ export function renderRunSummary({
     `| Branch | \`${escapeMarkdownInline(branch)}\` |`,
     `| Mode | \`${dryRun ? 'dry-run' : 'live'}\` |`,
     `| Action | \`${escapeMarkdownInline(action)}\` |`,
-    `| Open CodeQL alerts | \`${openAlertsCount}\` (high/critical: \`${highOrCriticalCount}\`) |`,
+    `| Open CodeQL alerts | \`${safeOpenCount}\` (high/critical: \`${safeHighOrCriticalCount}\`) |`,
     `| Tracking issue | ${issueCell} |`,
     `| Applied labels | ${appliedCell} |`,
     `| Skipped missing labels | ${missingCell} |`,
-    `| Fingerprint | \`${fingerprint.slice(0, 12)}\` |`,
+    `| Fingerprint | \`${safeFingerprintPrefix}\` |`,
   ].join('\n');
 }
 
@@ -456,18 +567,20 @@ export function parseNextLink(linkHeader, apiBase = GITHUB_API_BASE) {
     return null;
   }
 
-  const normalizedBase = String(apiBase || GITHUB_API_BASE).replace(/\/+$/, '');
+  const normalizedBase = stripTrailingSlashes(String(apiBase || GITHUB_API_BASE));
   const baseUrl = new URL(normalizedBase);
+  const expectedPrefix = `${stripTrailingSlashes(baseUrl.toString())}/`;
   const parts = String(linkHeader).split(',');
 
   for (const part of parts) {
     const trimmed = part.trim();
-    if (!trimmed.includes('rel="next"') && !trimmed.includes("rel='next'")) {
-      continue;
-    }
     const openIdx = trimmed.indexOf('<');
     const closeIdx = openIdx >= 0 ? trimmed.indexOf('>', openIdx + 1) : -1;
     if (openIdx === -1 || closeIdx === -1) {
+      continue;
+    }
+    const params = trimmed.slice(closeIdx + 1);
+    if (!NEXT_LINK_REL_REGEX.test(params)) {
       continue;
     }
     const candidate = trimmed.slice(openIdx + 1, closeIdx).trim();
@@ -478,7 +591,6 @@ export function parseNextLink(linkHeader, apiBase = GITHUB_API_BASE) {
       throw new Error(`Invalid pagination Link URL: "${candidate}"`);
     }
 
-    const expectedPrefix = `${normalizedBase}/`;
     if (
       parsedCandidate.origin !== baseUrl.origin ||
       !parsedCandidate.toString().startsWith(expectedPrefix)
@@ -605,6 +717,10 @@ export async function fetchAllPages(
     nextUrl = parseNextLink(linkHeader, apiBase);
   }
 
+  if (nextUrl) {
+    throw new Error(`GitHub API pagination exceeded maxPages (${maxPages}) for ${initialUrl}`);
+  }
+
   return items;
 }
 
@@ -644,7 +760,7 @@ export async function triageCodeqlAlerts({
     throw new Error('Missing required GITHUB_TOKEN for CodeQL alert triage.');
   }
 
-  const normalizedApiBase = String(apiBase || GITHUB_API_BASE).replace(/\/+$/, '');
+  const normalizedApiBase = stripTrailingSlashes(String(apiBase || GITHUB_API_BASE));
   const parsedApiBase = new URL(normalizedApiBase);
   if (parsedApiBase.protocol !== 'https:' && parsedApiBase.protocol !== 'http:') {
     throw new Error(`Invalid GitHub API base URL: "${normalizedApiBase}"`);
@@ -699,7 +815,7 @@ export async function triageCodeqlAlerts({
   /** @type {number | null} */
   let issueNumber = existingIssue ? existingIssue.number : null;
   /** @type {string | null} */
-  let issueUrl = existingIssue?.html_url ?? null;
+  let issueUrl = sanitizeGitHubHtmlUrl(existingIssue?.html_url);
   /** @type {string[]} */
   let appliedLabels = [];
   /** @type {string[]} */
@@ -714,7 +830,7 @@ export async function triageCodeqlAlerts({
         token: cleanToken,
         method: 'POST',
         body: {
-          body: `Closing automatically: open \`${toolName}\` alerts on \`${safeBranch}\` have dropped to \`0\`.`,
+          body: `Closing automatically: open \`${escapeMarkdownInline(toolName)}\` alerts on \`${escapeMarkdownInline(safeBranch)}\` have dropped to \`0\`.`,
         },
         timeoutMs: safeTimeoutMs,
         fetchImpl,
@@ -771,8 +887,13 @@ export async function triageCodeqlAlerts({
         fetchImpl,
       });
       const createdIssue = /** @type {RawGitHubIssue | null} */ (created.data);
-      issueNumber = typeof createdIssue?.number === 'number' ? createdIssue.number : null;
-      issueUrl = typeof createdIssue?.html_url === 'string' ? createdIssue.html_url : null;
+      issueNumber =
+        typeof createdIssue?.number === 'number' &&
+        Number.isSafeInteger(createdIssue.number) &&
+        createdIssue.number > 0
+          ? createdIssue.number
+          : null;
+      issueUrl = sanitizeGitHubHtmlUrl(createdIssue?.html_url);
     }
   } else if (existingIssue) {
     const existingFingerprint = extractFingerprint(existingIssue.body);
@@ -895,9 +1016,10 @@ export async function runCli(argv = process.argv.slice(2), env = process.env, de
       continue;
     }
     if (arg === '--timeout-ms' && i + 1 < argv.length) {
-      const parsed = Number.parseInt(argv[i + 1], 10);
+      const rawTimeout = argv[i + 1];
+      const parsed = /^\d+$/.test(rawTimeout) ? Number.parseInt(rawTimeout, 10) : Number.NaN;
       if (!Number.isFinite(parsed) || parsed <= 0) {
-        stderr.write(`Invalid --timeout-ms value: "${argv[i + 1]}"\n`);
+        stderr.write(`Invalid --timeout-ms value: "${rawTimeout}"\n`);
         return 1;
       }
       timeoutMs = parsed;

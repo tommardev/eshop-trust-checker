@@ -7,6 +7,12 @@ export class Security {
   public static readonly DEFAULT_TIMEOUT_MS = 4000;
   public static readonly MAX_REDIRECTS = 5;
   private static readonly REDIRECT_STATUSES = new Set([301, 302, 303, 307, 308]);
+  private static readonly SENSITIVE_REDIRECT_HEADERS = new Set([
+    'authorization',
+    'proxy-authorization',
+    'cookie',
+    'host'
+  ]);
 
   /**
    * Patikrina ar IP adresas yra privatus, ciklinis (loopback) arba debesijos metaduomenų adresas
@@ -184,16 +190,23 @@ export class Security {
       return { ok: false, status: 400, text: '' };
     }
 
-    if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
+    if (
+      (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') ||
+      Boolean(currentUrl.username || currentUrl.password)
+    ) {
       return { ok: false, status: 400, text: '' };
     }
 
+    let extraHeaders: Record<string, string> = { ...(options?.headers || {}) };
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
 
     try {
       for (let redirectCount = 0; ; redirectCount += 1) {
-        if (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') {
+        if (
+          (currentUrl.protocol !== 'http:' && currentUrl.protocol !== 'https:') ||
+          Boolean(currentUrl.username || currentUrl.password)
+        ) {
           return { ok: false, status: 400, text: '' };
         }
 
@@ -214,7 +227,7 @@ export class Security {
           headers: {
             'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) EShopTrustChecker/1.0',
             'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
-            ...(options?.headers || {})
+            ...extraHeaders
           },
           redirect: 'manual',
           signal: controller.signal
@@ -239,8 +252,21 @@ export class Security {
             return { ok: false, status: 400, text: '' };
           }
 
-          if (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') {
+          if (
+            (nextUrl.protocol !== 'http:' && nextUrl.protocol !== 'https:') ||
+            Boolean(nextUrl.username || nextUrl.password)
+          ) {
             return { ok: false, status: 400, text: '' };
+          }
+
+          if (nextUrl.origin !== currentUrl.origin) {
+            const sanitizedHeaders: Record<string, string> = {};
+            for (const [key, value] of Object.entries(extraHeaders)) {
+              if (!this.SENSITIVE_REDIRECT_HEADERS.has(key.toLowerCase())) {
+                sanitizedHeaders[key] = value;
+              }
+            }
+            extraHeaders = sanitizedHeaders;
           }
 
           currentUrl = nextUrl;

@@ -725,6 +725,95 @@ describe('Security.safeFetchText (redirect SSRF hardening)', () => {
     assert.ok(signals[0]);
     assert.strictEqual(signals[0], signals[1]);
   });
+
+  it('should strip sensitive caller headers across cross-origin or HTTPS-downgrade redirects and reject credentialed URLs or missing Location', async (t) => {
+    const seenHeaders: Array<{ url: string; headers: Record<string, string> }> = [];
+
+    t.mock.method(Security, 'validateHostname', async () => ({ safe: true }));
+    t.mock.method(globalThis, 'fetch', async (input: string | URL | Request, init?: RequestInit) => {
+      const url = String(input);
+      const headersRecord = (init?.headers ?? {}) as Record<string, string>;
+      seenHeaders.push({ url, headers: { ...headersRecord } });
+
+      if (url === 'https://shop.lt/a') {
+        return createMockRedirectResponse(302, '/b', () => {});
+      }
+      if (url === 'https://shop.lt/b') {
+        return createMockRedirectResponse(302, 'http://shop.lt/insecure', () => {});
+      }
+      return new Response('done', { status: 200 });
+    });
+
+    const res = await Security.safeFetchText('https://shop.lt/a', {
+      headers: {
+        Authorization: 'Bearer secret',
+        Cookie: 'sid=123',
+        'X-Custom-Trace': 'keep-me',
+      },
+    });
+    assert.strictEqual(res.ok, true);
+    assert.strictEqual(seenHeaders.length, 3);
+    // Same-origin hop (/a -> /b) keeps caller headers
+    assert.strictEqual(seenHeaders[1].headers.Authorization, 'Bearer secret');
+    assert.strictEqual(seenHeaders[1].headers.Cookie, 'sid=123');
+    assert.strictEqual(seenHeaders[1].headers['X-Custom-Trace'], 'keep-me');
+    // Cross-origin / HTTPS->HTTP hop strips sensitive auth/cookie headers while keeping non-sensitive custom headers
+    assert.strictEqual('Authorization' in seenHeaders[2].headers, false);
+    assert.strictEqual('Cookie' in seenHeaders[2].headers, false);
+    assert.strictEqual(seenHeaders[2].headers['X-Custom-Trace'], 'keep-me');
+
+    // Reject initial or redirect URLs containing user:pass@ credentials with 400
+    const credInitial = await Security.safeFetchText('https://user:pass@shop.lt/');
+    assert.strictEqual(credInitial.ok, false);
+    assert.strictEqual(credInitial.status, 400);
+  });
+
+  it('should handle missing Location header, malformed Location header, and 413 oversized Content-Length cleanly while cancelling bodies', async (t) => {
+    t.mock.method(Security, 'validateHostname', async () => ({ safe: true }));
+
+    let cancelled = 0;
+    const fetchMissingLoc = t.mock.method(globalThis, 'fetch', async () =>
+      createMockRedirectResponse(302, null, () => {
+        cancelled += 1;
+      }),
+    );
+    const missingLocRes = await Security.safeFetchText('https://shop.lt/');
+    assert.strictEqual(missingLocRes.ok, false);
+    assert.strictEqual(missingLocRes.status, 302);
+    assert.strictEqual(cancelled, 1);
+    fetchMissingLoc.mock.restore();
+
+    const fetchBadCredLoc = t.mock.method(globalThis, 'fetch', async () =>
+      createMockRedirectResponse(302, 'https://user:pass@other.lt/', () => {
+        cancelled += 1;
+      }),
+    );
+    const badCredLocRes = await Security.safeFetchText('https://shop.lt/');
+    assert.strictEqual(badCredLocRes.ok, false);
+    assert.strictEqual(badCredLocRes.status, 400);
+    assert.strictEqual(cancelled, 2);
+    fetchBadCredLoc.mock.restore();
+
+    const fetchOversized = t.mock.method(globalThis, 'fetch', async () => {
+      const headers = new Headers({ 'content-length': String(5 * 1024 * 1024) });
+      return {
+        ok: true,
+        status: 200,
+        headers,
+        body: {
+          cancel: async () => {
+            cancelled += 1;
+          },
+        },
+        text: async () => '',
+      } as unknown as Response;
+    });
+    const oversizedRes = await Security.safeFetchText('https://shop.lt/');
+    assert.strictEqual(oversizedRes.ok, false);
+    assert.strictEqual(oversizedRes.status, 413);
+    assert.strictEqual(cancelled, 3);
+    fetchOversized.mock.restore();
+  });
 });
 
 describe('LbChecker.isFlagged', () => {

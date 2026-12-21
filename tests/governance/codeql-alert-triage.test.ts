@@ -10,11 +10,14 @@ import {
   computeAlertFingerprint,
   computeDesiredLabels,
   extractFingerprint,
+  fetchAllPages,
   normalizeAlert,
   parseNextLink,
   redactSecret,
+  renderRunSummary,
   renderTriageIssueBody,
   runCli,
+  sanitizeGitHubHtmlUrl,
   sortAlerts,
   triageCodeqlAlerts,
 } from '../../scripts/triage-codeql-alerts.mjs';
@@ -433,6 +436,86 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
       () => parseNextLink('<https://evil.example/repos/x/y/issues?page=2>; rel="next"'),
       /cross-origin/i,
     );
+    assert.strictEqual(
+      parseNextLink('<https://api.github.com/repos/x/y/issues?note=rel%3D%22next%22&rel="next">; rel="prev"'),
+      null,
+      'parseNextLink must inspect Link parameters only, not query text inside <url>',
+    );
+    assert.strictEqual(
+      parseNextLink('<https://api.github.com/repos/x/y/issues?page=2>; rel=next', 'https://API.GITHUB.COM:443/'),
+      'https://api.github.com/repos/x/y/issues?page=2',
+      'parseNextLink must support RFC 8288 unquoted rel=next and normalized apiBase casing/default port',
+    );
+
+    await assert.rejects(
+      fetchAllPages('https://api.github.com/repos/x/y/issues?per_page=100', {
+        token: TEST_TOKEN,
+        maxPages: 2,
+        fetchImpl: async () =>
+          jsonResponse([{ number: 1 }], 200, {
+            link: '<https://api.github.com/repos/x/y/issues?per_page=100&page=2>; rel="next"',
+          }),
+      }),
+      /exceeded maxPages/i,
+    );
+  });
+
+  it('rejects Markdown link-injection URLs and produces untainted summary output', async () => {
+    assert.strictEqual(
+      sanitizeGitHubHtmlUrl('https://github.com/org/repo/issues/1)[fake](https://evil.example'),
+      null,
+    );
+    assert.strictEqual(
+      sanitizeGitHubHtmlUrl('https://evil.example/org/repo/issues/1'),
+      null,
+    );
+    assert.strictEqual(
+      sanitizeGitHubHtmlUrl('https://github.com/tommardev/eshop-trust-checker/issues/101'),
+      'https://github.com/tommardev/eshop-trust-checker/issues/101',
+    );
+
+    const maliciousAlert = normalizeAlert({
+      ...makeRawAlert(9, 'high', 'js/test', 'src/a.ts', 12),
+      html_url: 'https://github.com/tommardev/eshop-trust-checker/security/code-scanning/9)[click](https://evil.example',
+    });
+    const body = renderTriageIssueBody({
+      alerts: [maliciousAlert],
+      fingerprint: 'a'.repeat(64),
+      branch: 'main',
+      repository: TEST_REPO,
+    });
+    assert.strictEqual(body.includes('evil.example'), false);
+    assert.ok(body.includes('| #9 |'));
+
+    const summary = renderRunSummary({
+      repository: TEST_REPO,
+      branch: 'main',
+      action: 'created',
+      openAlertsCount: 1,
+      highOrCriticalCount: 1,
+      issueNumber: 101,
+      issueUrl: 'https://github.com/tommardev/eshop-trust-checker/issues/101)[evil](https://evil.example',
+      appliedLabels: ['Bug', 'injected-untrusted-label'],
+      missingLabels: [],
+      dryRun: false,
+      fingerprint: 'abcdef0123456789'.repeat(4),
+    });
+    assert.strictEqual(summary.includes('evil.example'), false);
+    assert.strictEqual(summary.includes('injected-untrusted-label'), false);
+    assert.ok(summary.includes('| Tracking issue | #101 |'));
+    assert.ok(summary.includes('| Applied labels | `bug` |'));
+
+    let errOut = '';
+    const badTimeoutCode = await runCli(
+      ['--repo', TEST_REPO, '--timeout-ms', '500abc'],
+      { GITHUB_TOKEN: TEST_TOKEN },
+      {
+        stdout: { write: () => {} },
+        stderr: { write: (chunk: string) => { errOut += chunk; } },
+      },
+    );
+    assert.strictEqual(badTimeoutCode, 1);
+    assert.match(errOut, /Invalid --timeout-ms value/);
   });
 
   it('aborts slow requests via AbortController timeout, redacts GITHUB_TOKEN in errors, and supports dryRun + summary file output', async (t) => {

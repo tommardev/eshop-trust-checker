@@ -196,6 +196,10 @@ describe('.github/workflows/codeql-alert-triage.yml contract', () => {
       'triage step must bind GITHUB_REPOSITORY via env:',
     );
     assert.ok(
+      triageEnv.some((line) => /^\s+TARGET_BRANCH:\s*main\s*$/.test(line)),
+      'triage step must bind TARGET_BRANCH: main via env:',
+    );
+    assert.ok(
       triageEnv.some((line) => /^\s+SUMMARY_FILE:\s*\$\{\{\s*runner\.temp\s*\}\}\//.test(line)),
       'triage step must bind SUMMARY_FILE via env:',
     );
