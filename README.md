@@ -5,6 +5,7 @@
 [![License: AGPL-3.0 + Commercial](https://img.shields.io/badge/License-AGPL--3.0%20%2B%20Commercial-blue.svg)](LICENSE)
 [![CI](https://github.com/tommardev/eshop-trust-checker/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/tommardev/eshop-trust-checker/actions/workflows/ci.yml)
 [![CodeQL](https://github.com/tommardev/eshop-trust-checker/actions/workflows/codeql.yml/badge.svg?branch=main)](https://github.com/tommardev/eshop-trust-checker/actions/workflows/codeql.yml)
+[![Security](https://github.com/tommardev/eshop-trust-checker/actions/workflows/security.yml/badge.svg?branch=main)](https://github.com/tommardev/eshop-trust-checker/actions/workflows/security.yml)
 [![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?logo=next.js&logoColor=white)](https://nextjs.org/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5.6-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![Node.js](https://img.shields.io/badge/Node.js-24%20LTS-339933?logo=node.js&logoColor=white)](https://nodejs.org/)

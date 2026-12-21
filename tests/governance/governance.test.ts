@@ -182,7 +182,7 @@ describe('public repository governance and readiness', () => {
     );
   });
 
-  it('README.md includes governance pointers and Phase-A badges without premature workflow badges', () => {
+  it('README.md includes governance pointers, Phase-A badges, and live workflow badges', () => {
     const readme = readRepoText('README.md');
 
     assert.ok(
@@ -231,6 +231,10 @@ describe('public repository governance and readiness', () => {
       readme.includes('actions/workflows/codeql.yml/badge.svg'),
       'README.md must include CodeQL workflow status badge',
     );
+    assert.ok(
+      readme.includes('actions/workflows/security.yml/badge.svg'),
+      'README.md must include Security workflow status badge',
+    );
 
     assert.ok(readme.includes('24.x'), 'README.md must document Node.js 24.x requirement');
     assert.ok(readme.includes('24 LTS'), 'README.md must document Node 24 LTS runtime');
@@ -239,15 +243,5 @@ describe('public repository governance and readiness', () => {
       false,
       'README.md must not retain stale Node.js 22.18 references',
     );
-
-    const prematureWorkflowBadges = ['workflows/security.yml'] as const;
-
-    for (const workflowPath of prematureWorkflowBadges) {
-      assert.strictEqual(
-        readme.includes(workflowPath),
-        false,
-        `README.md must not include premature workflow badge for ${workflowPath}`,
-      );
-    }
   });
 });
