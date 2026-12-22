@@ -17,6 +17,8 @@ import {
 
 const CODEQL_WORKFLOW_RELATIVE_PATH = '.github/workflows/codeql.yml';
 const CODEQL_WORKFLOW_PATH = resolveRepoPath(CODEQL_WORKFLOW_RELATIVE_PATH);
+const CODEQL_CONFIG_RELATIVE_PATH = '.github/codeql/codeql-config.yml';
+const CODEQL_CONFIG_PATH = resolveRepoPath(CODEQL_CONFIG_RELATIVE_PATH);
 
 function readCodeqlWorkflowText(): string {
   return readRepoText(CODEQL_WORKFLOW_RELATIVE_PATH);
@@ -274,6 +276,12 @@ describe('.github/workflows/codeql.yml contract', () => {
       initWith.some((line) => /^\s+queries:\s*security-extended\s*$/.test(line)),
       'codeql-action/init must set queries: security-extended',
     );
+    assert.ok(
+      initWith.some((line) =>
+        /^\s+config-file:\s*\.\/\.github\/codeql\/codeql-config\.yml\s*$/.test(line),
+      ),
+      'codeql-action/init must set config-file: ./.github/codeql/codeql-config.yml',
+    );
 
     const analyzeWith = extractIndentedBlock(steps[analyzeIndex], 8, 'with');
     assert.ok(
@@ -328,6 +336,63 @@ describe('.github/workflows/codeql.yml contract', () => {
         runBlock.content.includes('${{'),
         false,
         `run: block starting at line ${runBlock.lineNumber} must not inline \${{ ... }} expressions; pass via env: instead`,
+      );
+    }
+  });
+
+  it('defines .github/codeql/codeql-config.yml with required test paths-ignore exclusions and without disable-default-queries', () => {
+    assert.strictEqual(
+      existsSync(CODEQL_CONFIG_PATH),
+      true,
+      `Expected ${CODEQL_CONFIG_RELATIVE_PATH} to exist`,
+    );
+
+    const configText = readRepoText(CODEQL_CONFIG_RELATIVE_PATH);
+    assert.strictEqual(
+      configText.includes('\t'),
+      false,
+      'codeql-config.yml must not contain tab characters',
+    );
+    assert.strictEqual(
+      /^\s*disable-default-queries\s*:/m.test(configText),
+      false,
+      'codeql-config.yml must not set disable-default-queries',
+    );
+
+    const configLines = splitLines(configText);
+    const pathsIgnoreBlock = extractIndentedBlock(configLines, 0, 'paths-ignore');
+    assert.ok(pathsIgnoreBlock.length > 1, 'codeql-config.yml must define a non-empty paths-ignore block');
+
+    const ignoredPaths = pathsIgnoreBlock
+      .slice(1)
+      .filter((line) => !isBlankOrComment(line))
+      .map((line) => {
+        const match = /^\s*-\s+(.+?)\s*(?:#.*)?$/.exec(line);
+        if (!match) return '';
+        const raw = match[1].trim();
+        if (
+          (raw.startsWith('"') && raw.endsWith('"')) ||
+          (raw.startsWith("'") && raw.endsWith("'"))
+        ) {
+          return raw.slice(1, -1);
+        }
+        return raw;
+      })
+      .filter(Boolean);
+
+    const requiredExclusions = [
+      'tests',
+      '**/__tests__',
+      '**/*.test.ts',
+      '**/*.spec.ts',
+      '**/*.test.js',
+      '**/*.spec.js',
+    ];
+
+    for (const pattern of requiredExclusions) {
+      assert.ok(
+        ignoredPaths.includes(pattern),
+        `codeql-config.yml paths-ignore must include ${pattern} (found: ${ignoredPaths.join(', ')})`,
       );
     }
   });

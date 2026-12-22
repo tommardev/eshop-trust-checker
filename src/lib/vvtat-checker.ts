@@ -45,8 +45,14 @@ export class VvtatChecker {
       cleaned = cleaned.substring(4);
     }
 
-    // Pašaliname galinius taškus (pvz. pigu.lt. -> pigu.lt)
-    cleaned = cleaned.replace(/\.+$/, '');
+    // Pašaliname galinius taškus (pvz. pigu.lt. -> pigu.lt) tiesiniu laiku (be ReDoS)
+    let end = cleaned.length;
+    while (end > 0 && cleaned.charCodeAt(end - 1) === 46 /* '.' */) {
+      end -= 1;
+    }
+    if (end < cleaned.length) {
+      cleaned = cleaned.slice(0, end);
+    }
 
     return cleaned;
   }

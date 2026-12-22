@@ -1,0 +1,9 @@
+name: "EShop Trust Checker CodeQL Config"
+
+paths-ignore:
+  - tests
+  - "**/__tests__"
+  - "**/*.test.ts"
+  - "**/*.spec.ts"
+  - "**/*.test.js"
+  - "**/*.spec.js"

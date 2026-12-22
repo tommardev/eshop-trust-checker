@@ -31,6 +31,7 @@ This document is the authoritative live instance-specific operations inventory f
 | **Target Branch** | `~DEFAULT_BRANCH` (`main`) | Protects the default integration branch |
 | **Branch Protections** | Enforced | Block branch deletion; block force-push; require Pull Request before merging (`1` approval, dismiss stale reviews on new push, require conversation resolution); require branches to be up to date before merging |
 | **Required Status Checks (`7`)** | Enforced | `lint` (`.github/workflows/ci.yml`), `typecheck` (`.github/workflows/ci.yml`), `test` (`.github/workflows/ci.yml`), `build` (`.github/workflows/ci.yml`), `Analyze (javascript-typescript)` (`.github/workflows/codeql.yml`), `PR Hygiene` (`.github/workflows/pr-hygiene.yml`), `gitleaks` (`.github/workflows/security.yml`) |
+| **Code Scanning Protection** | Enforced (Ruleset `28117663`, post-merge owner activation) | Native `Require code scanning results` (`code_scanning` rule): tool `CodeQL`, `alerts_threshold: errors`, `security_alerts_threshold: high_or_higher` |
 | **Informational Checks** | Non-required | `audit` (`.github/workflows/security.yml`) and `smoke` commit status (`.github/workflows/preview-smoke.yml`) are currently informational / non-required |
 | **Admin Bypass** | `RepositoryRole` **Repository Admin** (`actor_id: 5`, `bypass_mode: "always"`) | Keeps solo-maintainer automation (Planner pushes to `main` and verified solo merges) unblocked while gating external contributors |
 
@@ -63,23 +64,24 @@ This document is the authoritative live instance-specific operations inventory f
 | `NEXT_PUBLIC_APP_VERSION` | Build-time injection via `next.config.mjs` (reads `package.json` `version`) | Automatic (no manual env var needed) | Exposes Pre-1.0 app version to UI/runtime via `getAppVersion()` (`src/lib/app-version.ts`) |
 | `NEXT_TELEMETRY_DISABLED` | GitHub Actions CI env (`.github/workflows/ci.yml`) | Set to `'1'` in CI | Disables Next.js telemetry during CI runs |
 | `VERCEL` *(platform-provided)* | Set automatically to `'1'` by Vercel runtime | Automatic on Vercel | Checked by `src/app/api/sync-blacklist/route.ts` to log a warning if `SYNC_BLACKLIST_SECRET` is missing on Vercel |
-| `GITHUB_TOKEN` *(platform-provided)* | Built-in GitHub Actions token | Automatic in GitHub Actions | Used by `.github/workflows/preview-smoke.yml` (publish `smoke` commit status), `.github/workflows/release-please.yml` (open Release PR / create release), `.github/workflows/loc-badge.yml` (publish single-commit orphan `badges` branch on `push`/`workflow_dispatch`), and `.github/workflows/security.yml` (read-only PR commit listing for Gitleaks scan) |
+| `GITHUB_TOKEN` *(platform-provided)* | Built-in GitHub Actions token | Automatic in GitHub Actions | Used by `.github/workflows/preview-smoke.yml` (publish `smoke` commit status), `.github/workflows/release-please.yml` (open Release PR / create release), `.github/workflows/loc-badge.yml` (publish single-commit orphan `badges` branch on `push`/`workflow_dispatch`), `.github/workflows/security.yml` (read-only PR commit listing for Gitleaks scan), and `.github/workflows/codeql-alert-triage.yml` (read CodeQL alerts, maintain at most one rolling triage issue) |
 
 ---
 
 ## 5. Active Workflows Inventory
 
-Only the 7 active workflows currently present in `.github/workflows/` are listed below:
+Only the 8 active workflows currently present in `.github/workflows/` are listed below:
 
 | Workflow File | Name | Triggers | Check / Status Name(s) | Required on main? | Purpose |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | [`.github/workflows/ci.yml`](../.github/workflows/ci.yml) | `CI` | `pull_request` & `push` (`main`) | `lint`, `typecheck`, `test`, `build` | Yes (`4` checks) | Parallel ESLint, non-incremental TypeScript check, offline `node --test` suite, and Next.js production build (Node `24`) |
-| [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) | `CodeQL` | `push` & `pull_request` (`main`), weekly schedule (`23 4 * * 1`), `workflow_dispatch` | `Analyze (javascript-typescript)` | Yes (`1` check) | Static security analysis (`security-extended` query suite) flagging SSRF, XSS, and injection patterns |
+| [`.github/workflows/codeql.yml`](../.github/workflows/codeql.yml) | `CodeQL` | `push` & `pull_request` (`main`), weekly schedule (`23 4 * * 1`), `workflow_dispatch` | `Analyze (javascript-typescript)` | Yes (`1` check) | Static security analysis (`security-extended` query suite with `.github/codeql/codeql-config.yml` test-path exclusions) flagging SSRF, XSS, and injection patterns |
 | [`.github/workflows/preview-smoke.yml`](../.github/workflows/preview-smoke.yml) | `Preview Smoke Check` | `repository_dispatch` (`vercel.deployment.success`), `deployment_status` | `smoke` (commit status) | No (informational) | Post-deploy verification of `GET /` (`200`) and `POST /api/check` SSRF block (`400` JSON) with strict host allowlist |
 | [`.github/workflows/release-please.yml`](../.github/workflows/release-please.yml) | `Release Please` | `push` (`main`), `workflow_dispatch` | `Release Please` | No | Pre-1.0 SemVer Release PR and git tag / GitHub Release automation (`release-please-config.json`) |
 | [`.github/workflows/loc-badge.yml`](../.github/workflows/loc-badge.yml) | `LOC & Agentic Metrics` | `push` & `pull_request` (`main`), `workflow_dispatch` | `Metrics Preview (PR)`, `Publish Metrics Badges` | No (informational) | Zero-dependency SLOC & agentic metrics summary on PRs (`contents: read`) and Shields.io badge JSON publishing to single-commit orphan `badges` branch on `main` (`contents: write`) |
 | [`.github/workflows/pr-hygiene.yml`](../.github/workflows/pr-hygiene.yml) | `PR Hygiene` | `pull_request` (`opened`, `edited`, `synchronize`, `reopened`, `ready_for_review`) | `PR Hygiene` | Yes (`1` check) | Draft-PR-compatible Layer-3 PR hygiene check validating Conventional Commit PR titles, PR commit range (`validate-commit-msg.mjs`), PR-body `Context:` preservation, and Pre-1.0 manual version/changelog guards |
 | [`.github/workflows/security.yml`](../.github/workflows/security.yml) | `Security` | `pull_request` & `push` (`main`), weekly schedule (`37 4 * * 1`), `workflow_dispatch` | `gitleaks`, `audit` | Yes (`1` check: `gitleaks`); `audit` informational | Parallel PR-time & scheduled Gitleaks secret scanning (`fetch-depth: 0`, `GITLEAKS_ENABLE_COMMENTS: 'false'`, root `.gitleaksignore` for 3 historical dummy test-fixture fingerprints) and `npm audit --audit-level=high` dependency vulnerability audit |
+| [`.github/workflows/codeql-alert-triage.yml`](../.github/workflows/codeql-alert-triage.yml) | `CodeQL Alert Triage` | Weekly schedule (`53 4 * * 1`), `workflow_dispatch` | `Triage CodeQL Alerts` | No (scheduled automation) | Least-privilege weekly triage of open `CodeQL` alerts on `main` (`scripts/triage-codeql-alerts.mjs`), maintaining at most one rolling tracking issue |
 
 ---
 

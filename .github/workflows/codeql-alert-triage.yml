@@ -1,0 +1,67 @@
+# Weekly least-privilege CodeQL alert triage on main (Issue #92).
+# Queries open CodeQL alerts on main and maintains at most one rolling tracking issue.
+name: CodeQL Alert Triage
+
+on:
+  schedule:
+    - cron: '53 4 * * 1'
+  workflow_dispatch: {}
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    name: Triage CodeQL Alerts
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      security-events: read
+      issues: write
+
+    steps:
+      - name: Checkout repository
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        id: setup-node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+
+      - name: Triage open CodeQL alerts
+        id: triage
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          TARGET_BRANCH: main
+          SUMMARY_FILE: ${{ runner.temp }}/codeql-triage-summary.md
+        run: |
+          node scripts/triage-codeql-alerts.mjs --summary-file "$SUMMARY_FILE"
+
+      - name: Summarize run
+        if: always()
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          TRIAGE_OUTCOME: ${{ steps.triage.outcome }}
+          SUMMARY_FILE: ${{ runner.temp }}/codeql-triage-summary.md
+        run: |
+          {
+            echo "### CodeQL Alert Triage Summary"
+            echo ""
+            echo "| Field | Value |"
+            echo "| --- | --- |"
+            echo "| Trigger | \`${EVENT_NAME}\` |"
+            echo "| Triage step | \`${TRIAGE_OUTCOME:-skipped}\` |"
+            if [ -f "$SUMMARY_FILE" ]; then
+              echo ""
+              cat "$SUMMARY_FILE"
+            fi
+          } | tee -a "$GITHUB_STEP_SUMMARY"
