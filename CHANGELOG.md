@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.7](https://github.com/tommardev/eshop-trust-checker/compare/v0.1.6...v0.1.7) (2026-12-22)
+
+
+### Bug Fixes
+
+* **security:** remediate baseline CodeQL alerts and add triage workflow ([#93](https://github.com/tommardev/eshop-trust-checker/issues/93)) ([9389a5e](https://github.com/tommardev/eshop-trust-checker/commit/9389a5e79b10b7f9028a161d851dc31aebed74a3))
+
 ## [0.1.6](https://github.com/tommardev/eshop-trust-checker/compare/v0.1.5...v0.1.6) (2026-12-03)
 
 
