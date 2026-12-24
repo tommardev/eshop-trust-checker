@@ -1,3 +1,8 @@
+---
+description: Review a documentation file for clarity, consistency, simplicity, and completeness (read-only)
+argument-hint: <path-to-doc>
+---
+
 # Documentation Review
 
 Review the document at `$ARGUMENTS` for clarity, consistency, and simplicity.
