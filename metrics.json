@@ -1,0 +1,58 @@
+{
+  "schemaVersion": 1,
+  "code": {
+    "sloc": 12223,
+    "files": 42,
+    "testToAppRatio": 3.18,
+    "testToAppRatioLabel": "3.2x"
+  },
+  "categories": {
+    "app": {
+      "sloc": 2926,
+      "totalLines": 3440,
+      "files": 22
+    },
+    "tests": {
+      "sloc": 9297,
+      "totalLines": 10533,
+      "files": 20
+    },
+    "ciConfig": {
+      "lines": 4296,
+      "totalLines": 5646,
+      "files": 34,
+      "workflows": 8
+    },
+    "docsAgents": {
+      "lines": 13334,
+      "totalLines": 17160,
+      "files": 84
+    }
+  },
+  "agenticLayer": {
+    "pinnedSkills": 91,
+    "agents": 11,
+    "commands": 6,
+    "docHelpers": 8,
+    "automations": 3,
+    "plans": 21
+  },
+  "excluded": {
+    "files": 3,
+    "totalLines": 8031,
+    "entries": [
+      {
+        "path": "LICENSE",
+        "totalLines": 661
+      },
+      {
+        "path": "package-lock.json",
+        "totalLines": 6728
+      },
+      {
+        "path": "skills-lock.json",
+        "totalLines": 642
+      }
+    ]
+  }
+}
