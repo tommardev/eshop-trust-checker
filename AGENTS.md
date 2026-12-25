@@ -46,8 +46,11 @@ README.md                               Human project README (GitHub-visible)
 AI_CODING_README.md                     Human cheat sheet (workflow, skill cmds)
 AI_CODING_LEARN.md                      Mandatory intros and tutorials
 .agents/
+  agents/                               Universal specialist subagent personas (vendor-neutral SSOT)
+  commands/                             Universal workflow commands (vendor-neutral SSOT)
   automations/                          Harness-agnostic automation templates & local sync scripts
   plans/                                Per-issue implementation plans (issue-<N>-<slug>.md)
+  skills.json                           Workspace skill registry (exposes thin .gemini/skills/ shims)
 .githooks/                              Local Git hooks (commit-msg)
 scripts/                                Zero-dependency repo governance scripts
 docs/
@@ -85,6 +88,7 @@ tests/
 - Lithuanian 9-digit company code verification enforces Modulo 11 check digits (`JarChecker.validateCompanyCodeFormat`).
 - HTTP requests must specify an `AbortController` timeout (2.5s–4s) to avoid hanging serverless functions.
 - **GitHub Actions Job Summaries:** Whenever creating or modifying a workflow in `.github/workflows/`, include a concise `if: always()` step writing to `$GITHUB_STEP_SUMMARY` ([Adding a job summary](https://docs.github.com/actions/using-workflows/workflow-commands-for-github-actions#adding-a-job-summary)) so every run clearly reports trigger/mode, outcome, and what was done or skipped (pass `${{ ... }}` via `env:`, never inline in `run:`).
+- **Custom Commands & Specialist Agents (Harness-Agnostic SSOT):** Universal workflow commands live in `.agents/commands/*.md` and reusable specialist subagent personas live in `.agents/agents/*.md`. Any harness (Claude Code, Codex, Antigravity, Cursor, Copilot) treats these files as the SSOT, connects via thin adapters where needed (`.agents/skills.json` -> `.gemini/skills/*/SKILL.md`, `CLAUDE.md`, `.claude/references/conventions.md`, `.github/copilot-instructions.md`), and loads the matching `.agents/agents/<name>.md` persona on demand when delegating specialist exploration, review, or triage work.
 - Detailed conventions and code layout: Read `docs/agents/conventions.md`.
 
 ## Boundaries
@@ -114,6 +118,7 @@ This file is the index. Helpers are not always-on. Before you edit an area, **Re
 | When you are editing                                           | Read first                              |
 | -------------------------------------------------------------- | --------------------------------------- |
 | Planning, backlog, or GitHub Issues                            | `docs/agents/planning.md`               |
+| Custom commands, specialist agents, or upstream Archon sync    | `docs/agents/upstream-sync.md`          |
 | Stack, dependencies, or versions                               | `docs/agents/stack.md`                  |
 | Module layout, imports, naming, CI workflows, or seams         | `docs/agents/conventions.md`            |
 | Audit orchestration, scraping, or code patterns                | `docs/agents/best-practices.md`         |
