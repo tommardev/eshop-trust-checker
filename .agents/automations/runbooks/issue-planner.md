@@ -25,12 +25,13 @@ Run both checks with `BypassSandbox: true` as separate single commands (`NO --se
 
 ## Step 2 — Ensure Clean `main`, Sync & Select Next Unplanned Issue
 
-1. From the Step 1 snapshot, pick the single next open unplanned issue using strict 4-tier priority:
-   1. `priority` + `ready-for-plan`
-   2. `priority`
-   3. `ready-for-plan`
-   4. Any remaining open unplanned issue
-   Break ties within the highest tier by lowest issue number / earliest `createdAt`. If none exists, exit cleanly.
+1. From the Step 1 snapshot, exclude any open issue carrying `skip-automation`, then pick the single next eligible open unplanned issue using strict priority order:
+   1. `priority/P0`
+   2. `priority/P1`
+   3. `priority/P2`
+   4. `priority/P3`
+   5. Unlabeled (no `priority/P*` label)
+   Within the highest non-empty tier, prefer issues carrying `ready-for-plan`, then break remaining ties by lowest issue number / earliest `createdAt`. If none exists, exit cleanly.
 2. Unconditionally run `git symbolic-ref --short HEAD` (`BypassSandbox: false`) and `git status -s` (`BypassSandbox: false`).
 3. If the working tree is dirty (`git status -s` returns any output, even when already on `main`), stop and report cleanly without switching branches, pulling, or claiming.
 4. If not on `main` and the working tree is clean, run `git checkout main` (try `BypassSandbox: false` first; `BypassSandbox: true` fallback on `.git` permission denial).

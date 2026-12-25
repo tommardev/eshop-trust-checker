@@ -31,13 +31,17 @@ Every planning issue must be self-contained so either a human, interactive agent
 ## Labels & Autonomous Queue Rules
 
 - `repo:` **GitHub CLI only:** Use `gh issue create|view|edit|comment` and `gh pr create` (never GitHub MCP).
-- `repo:` **Never create labels:** Do not run `gh label create`. Only use pre-created labels defined in `docs/AUTOMATION_WORKFLOW.md`:
-  - **Queueing (human or triaging agent):** `priority`, `ready-for-plan`
+- `repo:` **Never create labels:** Do not run `gh label create`. Only use pre-created labels defined in GitHub and `docs/AUTOMATION_WORKFLOW.md`:
+  - **Type (pick 1 primary):** `bug`, `enhancement`, `chore`, `documentation`, `performance` (plus cross-cutting tags `security`, `accessibility` when applicable)
+  - **Priority (pick 1):** `priority/P0` (critical/active CVE/broken `main`), `priority/P1` (high/next-up), `priority/P2` (medium/backlog), `priority/P3` (low/deferred)
+  - **Effort (pick 1):** `effort/low`, `effort/medium`, `effort/high`
+  - **Area (1+):** `area/core`, `area/services`, `area/api`, `area/ui`, `area/testing`, `area/ci-automation`
+  - **Queue Gates (human or triaging agent):** `ready-for-plan` (readiness tie-breaker within a priority tier), `skip-automation` (opt-out: excludes rolling dashboards or parked drafts from Issue Planner pickup)
   - **Lifecycle (automation-owned — do not set manually unless recovering a failed run):** `planning-in-progress`, `plan-ready`, `in-progress`, `implemented`, `review-in-progress`, `automation-failed`
-- `repo:` **Auto-pickup awareness:** The Issue Planner automation (`docs/AUTOMATION_WORKFLOW.md`) picks open unplanned issues in priority order (`priority` + `ready-for-plan` → `priority` → `ready-for-plan` → any open unplanned issue, oldest first).
-  - Do **not** open vague half-baked draft issues in GitHub if you do not want the Issue Planner automation to pick them up.
-  - When creating a chain of dependent issues (`Depends on #<N>`), create prerequisite issues first (lower issue numbers) so FIFO ordering respects dependencies.
-  - *Deferred option:* If you later want an explicit opt-in gate (requiring `ready-for-plan`), see `docs/decisions/001-autonomous-queue-opt-in-gate.md`.
+- `repo:` **Auto-pickup awareness:** The Issue Planner automation (`docs/AUTOMATION_WORKFLOW.md`) excludes open issues carrying `skip-automation` and picks the next eligible unplanned issue in strict priority order (`priority/P0` → `priority/P1` → `priority/P2` → `priority/P3` → unlabeled; within the highest non-empty tier, prefers `ready-for-plan`, then oldest / lowest issue number).
+  - Do **not** open vague half-baked draft issues in GitHub without `skip-automation` if you do not want the Issue Planner automation to pick them up.
+  - When creating a chain of dependent issues (`Depends on #<N>`), create prerequisite issues first (lower issue numbers) or give prerequisites higher priority so ordering respects dependencies.
+  - *Deferred option:* If you later want an explicit opt-in gate (requiring `ready-for-plan` on every issue), see `docs/decisions/001-autonomous-queue-opt-in-gate.md`.
 
 ## Plans, Branches & PRs
 

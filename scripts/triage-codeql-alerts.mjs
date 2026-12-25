@@ -13,14 +13,21 @@ export const MAX_TIMEOUT_MS = 30_000;
 export const MAX_PAGES = 10;
 export const GITHUB_API_BASE = 'https://api.github.com';
 export const ISSUE_TITLE = 'security: remediate open CodeQL alerts on main';
-export const BASE_LABELS = ['bug', 'ready-for-plan'];
-export const PRIORITY_LABEL = 'priority';
+export const BASE_LABELS = ['bug', 'security', 'ready-for-plan'];
+export const PRIORITY_P0_LABEL = 'priority/P0';
+export const PRIORITY_P1_LABEL = 'priority/P1';
+export const PRIORITY_P2_LABEL = 'priority/P2';
 
 const REPOSITORY_SLUG_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const BRANCH_NAME_REGEX = /^[A-Za-z0-9._/-]+$/;
 const UNSAFE_URL_MARKDOWN_REGEX = /[\s()<>[\]\\`]/;
 const NEXT_LINK_REL_REGEX = /;\s*rel\s*=\s*(?:"next"|'next'|next)(?:\s*;|\s*$)/i;
-const KNOWN_TRIAGE_LABELS = [...BASE_LABELS, PRIORITY_LABEL];
+const KNOWN_TRIAGE_LABELS = [
+  ...BASE_LABELS,
+  PRIORITY_P0_LABEL,
+  PRIORITY_P1_LABEL,
+  PRIORITY_P2_LABEL,
+];
 const DECIMAL_DIGITS = '0123456789';
 const HEX_DIGITS = '0123456789abcdef';
 
@@ -348,6 +355,22 @@ export function hasHighOrCriticalAlerts(alerts) {
 }
 
 /**
+ * Maps the highest severity among open CodeQL alerts to a repository priority label.
+ *
+ * @param {NormalizedCodeqlAlert[]} alerts
+ * @returns {string}
+ */
+export function getPriorityLabelForAlerts(alerts) {
+  if (alerts.some((alert) => alert.severity === 'critical')) {
+    return PRIORITY_P0_LABEL;
+  }
+  if (alerts.some((alert) => alert.severity === 'high')) {
+    return PRIORITY_P1_LABEL;
+  }
+  return PRIORITY_P2_LABEL;
+}
+
+/**
  * Computes a deterministic SHA-256 hex fingerprint for a set of alerts.
  *
  * @param {NormalizedCodeqlAlert[]} alerts
@@ -383,9 +406,7 @@ export function extractFingerprint(body) {
  * @returns {DesiredLabelsResult}
  */
 export function computeDesiredLabels(alerts, existingRepoLabelNames) {
-  const desiredLabels = hasHighOrCriticalAlerts(alerts)
-    ? [...BASE_LABELS, PRIORITY_LABEL]
-    : [...BASE_LABELS];
+  const desiredLabels = [...BASE_LABELS, getPriorityLabelForAlerts(alerts)];
 
   /** @type {Map<string, string>} */
   const existingByLower = new Map();

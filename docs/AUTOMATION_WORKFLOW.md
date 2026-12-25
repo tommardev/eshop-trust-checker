@@ -81,18 +81,22 @@ All three automations enforce a strict **Pre-flight Guard Check** executed from 
 
 ## 3. Label Catalog (One-Time Setup)
 
-All 8 labels are pre-created in the GitHub repository. **Automations must never attempt to create labels (`gh label create`) or require permissions to create labels.**
+All 12 workflow labels are pre-created in the GitHub repository. **Automations must never attempt to create labels (`gh label create`) or require permissions to create labels.**
 
 | Label | Color | Description | Owner / Transition |
 | :--- | :--- | :--- | :--- |
-| `priority` | `#b60205` | High-priority issue selected ahead of regular backlog (ordered by lowest issue number). | Human / Issue triage |
-| `ready-for-plan` | `#1d76db` | Optional manual trigger to prioritize an issue for planning. | Human / Issue triage |
+| `priority/P0` | `#b60205` | Critical priority: active security vulnerability, broken `main`, or urgent blocker. | Human / Issue triage / CodeQL triage (`critical`) |
+| `priority/P1` | `#d93f0b` | High priority: next-up security hardening, core MVP, or important fix. | Human / Issue triage / CodeQL triage (`high`) |
+| `priority/P2` | `#fbca04` | Medium priority: standard planned backlog and improvements. | Human / Issue triage / CodeQL triage (`medium`/other) |
+| `priority/P3` | `#0e8a16` | Low priority: deferred upgrades or nice-to-have maintenance. | Human / Issue triage |
+| `ready-for-plan` | `#1d76db` | Readiness tie-breaker within a priority tier (and optional future ADR-001 Option B gate). | Human / Issue triage / CodeQL triage; removed when plan pushed |
+| `skip-automation` | `#cfd3d7` | Opt-out: excludes an issue (e.g., rolling dashboards or parked drafts) from Issue Planner pickup. | Human / Automated dashboards |
 | `planning-in-progress` | `#fbca04` | Mutual exclusion lock indicating a plan is being written. | Set by Issue Planner; removed when plan pushed |
 | `plan-ready` | `#0e8a16` | Implementation plan committed and ready for execution. | Set by Issue Planner; consumed by Issue Implementer |
 | `in-progress` | `#fbca04` | Mutual exclusion lock indicating implementation is underway. | Set by Issue Implementer; removed on Draft PR creation |
-| `implemented` | `#0e8a16` | Automated implementation complete; Draft PR opened and linked. | Set by Issue Implementer upon `gh pr create --draft`; read as entry gate by PR Review & Fix; cleared when PR merges and closes issue |
+| `implemented` | `#0e8a16` | Automated implementation complete; Draft or Ready PR open. | Set by Issue Implementer upon `gh pr create --draft`; read as entry gate by PR Review & Fix; cleared when PR merges and closes issue |
 | `review-in-progress` | `#fbca04` | Automated PR review and fix in progress. | Set by PR Review & Fix after Step 1 + Step 2 CI-Aware Gate pass; removed on `gh pr ready` or swapped to `automation-failed` on post-claim fail-closed block |
-| `automation-failed` | `#d93f0b` | Automated execution encountered an unrecoverable error or fail-closed review block. | Set by Issue Planner, Issue Implementer, or PR Review & Fix on error/fail-closed block (never creates labels) |
+| `automation-failed` | `#d93f0b` | Automated planning, implementation, or PR review encountered an error or fail-closed block. | Set by Issue Planner, Issue Implementer, or PR Review & Fix on error/fail-closed block (never creates labels) |
 
 ---
 
@@ -121,7 +125,7 @@ All three automations share a single source of truth for `Preamble & Operating R
        - **Core 1b**: If any open issue has `automation-failed`, `in-progress`, `planning-in-progress`, `review-in-progress`, or `implemented`, exit immediately.
        - **Core 2**: If any open issue already has `plan-ready`, exit immediately.
   2. **Ensure Clean `main`, Sync & Select Next Issue**:
-     - Pick the single oldest open issue from the Step 1 snapshot using strict priority tiers (`priority` + `ready-for-plan`, then `priority`, then `ready-for-plan`, then any open unplanned issue; lowest issue number / earliest `createdAt` wins within the highest tier). If none, exit cleanly.
+     - From the Step 1 snapshot, exclude any open issue carrying `skip-automation`, then pick the single next eligible open unplanned issue using strict priority order (`priority/P0` → `priority/P1` → `priority/P2` → `priority/P3` → unlabeled; within the highest non-empty tier, prefer `ready-for-plan`, then lowest issue number / earliest `createdAt`). If none, exit cleanly.
      - Unconditionally run `git symbolic-ref --short HEAD` (`BypassSandbox: false`) and `git status -s` (`BypassSandbox: false`). If the working tree is dirty (even when already on `main`), stop and report cleanly without switching branches, pulling, or claiming.
      - If not on `main` and the working tree is clean, run `git checkout main` (try sandbox first; `BypassSandbox: true` fallback if `.git` denies permission), then run `git pull --ff-only` (`BypassSandbox: true`).
      - Run `git ls-files .agents/plans`: if `.agents/plans/issue-<number>-*.md` already exists on disk, add `plan-ready` (removing `ready-for-plan`) and exit immediately.
@@ -154,7 +158,7 @@ All three automations share a single source of truth for `Preamble & Operating R
      - Check `gh pr list --state open --json number,title,url --limit 10`: If any open PR exists, exit immediately.
      - Fetch `gh issue list --state open --limit 100 --json number,title,url,createdAt,labels,body,comments`:
        - **Core 1b**: If any open issue has `automation-failed`, `in-progress`, `planning-in-progress`, `review-in-progress`, or `implemented`, exit immediately.
-       - **Core 2**: Filter the snapshot for `plan-ready`. If no open issue has `plan-ready`, exit cleanly. Prefer `plan-ready` issues also labeled `priority` first; within the selected tier, pick the single oldest `plan-ready` issue `<NUMBER>`.
+       - **Core 2**: Filter the snapshot for `plan-ready`. If no open issue has `plan-ready`, exit cleanly. Prefer `plan-ready` issues in strict priority order (`priority/P0` → `priority/P1` → `priority/P2` → `priority/P3` → unlabeled); within the highest tier, pick the single oldest `plan-ready` issue `<NUMBER>`.
   2. **Claim Issue Early**:
      - Immediately swap `gh issue edit <NUMBER> --remove-label "plan-ready" --add-label "in-progress"` before reading `AGENTS.md`, plan files, or pulling `main`.
   3. **Ensure Clean `main`, Sync Main & Load Plan**:

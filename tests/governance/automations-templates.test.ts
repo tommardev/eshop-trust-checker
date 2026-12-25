@@ -414,6 +414,19 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       plannerRunbook.includes('review-in-progress'),
       'Issue Planner runbook must include "review-in-progress" in Core 1b open-issue lock check',
     );
+    for (const labelToken of [
+      'skip-automation',
+      'priority/P0',
+      'priority/P1',
+      'priority/P2',
+      'priority/P3',
+      'ready-for-plan',
+    ]) {
+      assert.ok(
+        plannerRunbook.includes(labelToken),
+        `Issue Planner runbook must include "${labelToken}" in Step 2 selection rules`,
+      );
+    }
 
     assert.strictEqual(
       plannerRunbook.includes('WhoisChecker'),
@@ -491,6 +504,12 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       implementerRunbook.includes('review-in-progress'),
       'Issue Implementer runbook must include "review-in-progress" in Core 1b open-issue lock check',
     );
+    for (const labelToken of ['priority/P0', 'priority/P1', 'priority/P2', 'priority/P3']) {
+      assert.ok(
+        implementerRunbook.includes(labelToken),
+        `Issue Implementer runbook must include "${labelToken}" in Step 1 priority tie-break rules`,
+      );
+    }
 
     assert.strictEqual(
       implementerRunbook.includes('WhoisChecker'),
@@ -1016,6 +1035,8 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       'gh issue create --title "follow up"',
       'gh issue edit 45 --add-label "priority"',
       'gh issue edit 45 --add-label priority',
+      'gh issue edit 45 --add-label "priority/P0"',
+      'gh issue edit 45 --add-label priority/P0',
       'gh issue edit 45 --add-label "plan-ready"',
       'gh issue edit 45 --remove-label "implemented"',
       'gh issue edit 45 --remove-label implemented',
@@ -1206,8 +1227,13 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
     }
 
     assert.ok(
+      sharedRunbook.includes('12 workflow labels'),
+      '_shared.md must document 12 pre-created workflow labels',
+    );
+    assert.strictEqual(
       sharedRunbook.includes('8 workflow labels'),
-      '_shared.md must document 8 pre-created workflow labels',
+      false,
+      '_shared.md must not retain stale 8 workflow labels count',
     );
     assert.strictEqual(
       sharedRunbook.includes('7 workflow labels'),
