@@ -1,6 +1,7 @@
 name: Bug Report
 description: Report a bug with reproduction steps and regression test criteria
 title: "fix: "
+labels: ["bug"]
 body:
   - type: textarea
     id: summary

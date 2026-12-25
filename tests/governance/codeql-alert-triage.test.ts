@@ -11,6 +11,7 @@ import {
   computeDesiredLabels,
   extractFingerprint,
   fetchAllPages,
+  getPriorityLabelForAlerts,
   normalizeAlert,
   parseNextLink,
   redactSecret,
@@ -93,7 +94,14 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
     assert.notStrictEqual(fp1, fpChanged);
   });
 
-  it('creates a new tracking issue with priority label when high/critical alerts exist and never calls POST /labels', async () => {
+  it('maps critical/high/medium alert severities to priority/P0-P2 and creates tracking issue without POST /labels', async () => {
+    const criticalAlert = normalizeAlert(makeRawAlert(9, 'critical', 'js/rce', 'src/lib/security.ts', 12));
+    const highAlert = normalizeAlert(makeRawAlert(3, 'high', 'js/request-forgery', 'src/lib/security.ts', 198));
+    const mediumAlert = normalizeAlert(makeRawAlert(1, 'medium', 'js/polynomial-redos', 'src/lib/vvtat-checker.ts', 49));
+    assert.strictEqual(getPriorityLabelForAlerts([mediumAlert, criticalAlert]), 'priority/P0');
+    assert.strictEqual(getPriorityLabelForAlerts([mediumAlert, highAlert]), 'priority/P1');
+    assert.strictEqual(getPriorityLabelForAlerts([mediumAlert]), 'priority/P2');
+
     const requests: RecordedRequest[] = [];
     const rawAlerts = [
       makeRawAlert(3, 'high', 'js/request-forgery', 'src/lib/security.ts', 198),
@@ -115,7 +123,12 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
         return jsonResponse([]);
       }
       if (method === 'GET' && url.includes('/labels?per_page=100')) {
-        return jsonResponse([{ name: 'bug' }, { name: 'ready-for-plan' }, { name: 'priority' }]);
+        return jsonResponse([
+          { name: 'bug' },
+          { name: 'security' },
+          { name: 'ready-for-plan' },
+          { name: 'priority/P1' },
+        ]);
       }
       if (method === 'POST' && url.endsWith('/issues')) {
         return jsonResponse({ number: 101, html_url: `https://github.com/${TEST_REPO}/issues/101` }, 201);
@@ -133,13 +146,13 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
     assert.strictEqual(result.openAlertsCount, 2);
     assert.strictEqual(result.highOrCriticalCount, 1);
     assert.strictEqual(result.issueNumber, 101);
-    assert.deepStrictEqual(result.appliedLabels, ['bug', 'ready-for-plan', 'priority']);
+    assert.deepStrictEqual(result.appliedLabels, ['bug', 'security', 'ready-for-plan', 'priority/P1']);
     assert.deepStrictEqual(result.missingLabels, []);
 
     const postIssueCalls = requests.filter((req) => req.method === 'POST' && req.url.endsWith('/issues'));
     assert.strictEqual(postIssueCalls.length, 1);
     const payload = postIssueCalls[0].body as { title: string; body: string; labels: string[] };
-    assert.deepStrictEqual(payload.labels, ['bug', 'ready-for-plan', 'priority']);
+    assert.deepStrictEqual(payload.labels, ['bug', 'security', 'ready-for-plan', 'priority/P1']);
     assert.ok(payload.body.includes(TRIAGE_MARKER));
     assert.strictEqual(extractFingerprint(payload.body), result.fingerprint);
 
@@ -147,16 +160,16 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
     assert.strictEqual(postLabelCalls.length, 0);
   });
 
-  it('omits priority for medium/low-only alerts and fails closed when repo labels are missing', async () => {
+  it('assigns priority/P2 for medium/low-only alerts and fails closed when repo labels are missing', async () => {
     const requests: RecordedRequest[] = [];
     const rawAlerts = [
       makeRawAlert(1, 'medium', 'js/polynomial-redos', 'src/lib/vvtat-checker.ts', 49),
     ];
 
     const labelPreview = computeDesiredLabels(rawAlerts.map(normalizeAlert), ['Bug']);
-    assert.deepStrictEqual(labelPreview.desiredLabels, ['bug', 'ready-for-plan']);
+    assert.deepStrictEqual(labelPreview.desiredLabels, ['bug', 'security', 'ready-for-plan', 'priority/P2']);
     assert.deepStrictEqual(labelPreview.appliedLabels, ['Bug']);
-    assert.deepStrictEqual(labelPreview.missingLabels, ['ready-for-plan']);
+    assert.deepStrictEqual(labelPreview.missingLabels, ['security', 'ready-for-plan', 'priority/P2']);
 
     const fetchImpl: typeof fetch = async (input, init) => {
       const url = String(input);
@@ -187,7 +200,7 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
 
     assert.strictEqual(result.action, 'created');
     assert.deepStrictEqual(result.appliedLabels, ['bug']);
-    assert.deepStrictEqual(result.missingLabels, ['ready-for-plan']);
+    assert.deepStrictEqual(result.missingLabels, ['security', 'ready-for-plan', 'priority/P2']);
 
     const postIssue = requests.find((req) => req.method === 'POST' && req.url.endsWith('/issues'));
     assert.ok(postIssue);
@@ -581,7 +594,12 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
               return jsonResponse([]);
             }
             if (url.includes('/labels?per_page=100')) {
-              return jsonResponse([{ name: 'bug' }, { name: 'ready-for-plan' }, { name: 'priority' }]);
+              return jsonResponse([
+                { name: 'bug' },
+                { name: 'security' },
+                { name: 'ready-for-plan' },
+                { name: 'priority/P1' },
+              ]);
             }
             throw new Error(`Unexpected request: ${method} ${url}`);
           },
