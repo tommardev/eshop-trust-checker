@@ -31,7 +31,7 @@ Every planning issue must be self-contained so either a human, interactive agent
 ## Labels & Autonomous Queue Rules
 
 - `repo:` **GitHub CLI only:** Use `gh issue create|view|edit|comment` and `gh pr create` (never GitHub MCP).
-- `repo:` **Never create labels:** Do not run `gh label create`. Only use pre-created labels defined in GitHub and `docs/AUTOMATION_WORKFLOW.md`:
+- `repo:` **Never create labels:** Do not run `gh label create`. Only use pre-created GitHub labels (`docs/AUTOMATION_WORKFLOW.md` Section 3 catalogs the 12 workflow labels — `Priority`, `Queue Gates`, and `Lifecycle` — while the 16 `Type`, `Effort`, and `Area` triage labels are pre-created in GitHub):
   - **Type (pick 1 primary):** `bug`, `enhancement`, `chore`, `documentation`, `performance` (plus cross-cutting tags `security`, `accessibility` when applicable)
   - **Priority (pick 1):** `priority/P0` (critical/active CVE/broken `main`), `priority/P1` (high/next-up), `priority/P2` (medium/backlog), `priority/P3` (low/deferred)
   - **Effort (pick 1):** `effort/low`, `effort/medium`, `effort/high`

@@ -356,6 +356,7 @@ export function hasHighOrCriticalAlerts(alerts) {
 
 /**
  * Maps the highest severity among open CodeQL alerts to a repository priority label.
+ * Expects a non-empty normalized alert list (falls back to `priority/P2` otherwise).
  *
  * @param {NormalizedCodeqlAlert[]} alerts
  * @returns {string}

@@ -414,18 +414,23 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       plannerRunbook.includes('review-in-progress'),
       'Issue Planner runbook must include "review-in-progress" in Core 1b open-issue lock check',
     );
-    for (const labelToken of [
-      'skip-automation',
-      'priority/P0',
-      'priority/P1',
-      'priority/P2',
-      'priority/P3',
-      'ready-for-plan',
-    ]) {
+    const plannerSelectionTokens = [
+      'exclude any open issue carrying `skip-automation`',
+      '`priority/P0`',
+      '`priority/P1`',
+      '`priority/P2`',
+      '`priority/P3`',
+      'Unlabeled',
+      '`ready-for-plan`',
+    ] as const;
+    let lastPlannerIdx = -1;
+    for (const token of plannerSelectionTokens) {
+      const idx = plannerRunbook.indexOf(token, lastPlannerIdx + 1);
       assert.ok(
-        plannerRunbook.includes(labelToken),
-        `Issue Planner runbook must include "${labelToken}" in Step 2 selection rules`,
+        idx > lastPlannerIdx,
+        `Issue Planner runbook must include "${token}" in strict Step 2 selection order`,
       );
+      lastPlannerIdx = idx;
     }
 
     assert.strictEqual(
@@ -504,11 +509,21 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       implementerRunbook.includes('review-in-progress'),
       'Issue Implementer runbook must include "review-in-progress" in Core 1b open-issue lock check',
     );
-    for (const labelToken of ['priority/P0', 'priority/P1', 'priority/P2', 'priority/P3']) {
+    const implementerPriorityTokens = [
+      '`priority/P0`',
+      '`priority/P1`',
+      '`priority/P2`',
+      '`priority/P3`',
+      'unlabeled',
+    ] as const;
+    let lastImplementerIdx = -1;
+    for (const token of implementerPriorityTokens) {
+      const idx = implementerRunbook.indexOf(token, lastImplementerIdx + 1);
       assert.ok(
-        implementerRunbook.includes(labelToken),
-        `Issue Implementer runbook must include "${labelToken}" in Step 1 priority tie-break rules`,
+        idx > lastImplementerIdx,
+        `Issue Implementer runbook must include "${token}" in strict Step 1 priority order`,
       );
+      lastImplementerIdx = idx;
     }
 
     assert.strictEqual(
@@ -1240,6 +1255,31 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       false,
       '_shared.md must not retain stale 7 workflow labels count',
     );
+
+    const workflowDoc = readRepoText('docs/AUTOMATION_WORKFLOW.md');
+    assert.ok(
+      workflowDoc.includes('All 12 workflow labels are pre-created'),
+      'docs/AUTOMATION_WORKFLOW.md Section 3 must document 12 pre-created workflow labels',
+    );
+    for (const workflowLabel of [
+      '`priority/P0`',
+      '`priority/P1`',
+      '`priority/P2`',
+      '`priority/P3`',
+      '`ready-for-plan`',
+      '`skip-automation`',
+      '`planning-in-progress`',
+      '`plan-ready`',
+      '`in-progress`',
+      '`implemented`',
+      '`review-in-progress`',
+      '`automation-failed`',
+    ]) {
+      assert.ok(
+        workflowDoc.includes(`| ${workflowLabel} |`),
+        `docs/AUTOMATION_WORKFLOW.md Section 3 catalog must list ${workflowLabel}`,
+      );
+    }
 
     const templatePaths = [
       '.agents/automations/antigravity/automation-issue-planner/automation.template.json',

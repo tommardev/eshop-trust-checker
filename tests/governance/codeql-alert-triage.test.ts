@@ -94,13 +94,37 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
     assert.notStrictEqual(fp1, fpChanged);
   });
 
-  it('maps critical/high/medium alert severities to priority/P0-P2 and creates tracking issue without POST /labels', async () => {
+  it('maps critical/high/medium/low/unknown alert severities to priority/P0-P2 and creates tracking issue without POST /labels', async () => {
     const criticalAlert = normalizeAlert(makeRawAlert(9, 'critical', 'js/rce', 'src/lib/security.ts', 12));
     const highAlert = normalizeAlert(makeRawAlert(3, 'high', 'js/request-forgery', 'src/lib/security.ts', 198));
     const mediumAlert = normalizeAlert(makeRawAlert(1, 'medium', 'js/polynomial-redos', 'src/lib/vvtat-checker.ts', 49));
+    const lowAlert = normalizeAlert(makeRawAlert(2, 'low', 'js/unused-var', 'src/lib/vvtat-checker.ts', 51));
+    const unknownAlert = normalizeAlert(makeRawAlert(4, 'unknown', 'js/custom-rule', 'src/lib/vvtat-checker.ts', 55));
     assert.strictEqual(getPriorityLabelForAlerts([mediumAlert, criticalAlert]), 'priority/P0');
     assert.strictEqual(getPriorityLabelForAlerts([mediumAlert, highAlert]), 'priority/P1');
     assert.strictEqual(getPriorityLabelForAlerts([mediumAlert]), 'priority/P2');
+    assert.strictEqual(getPriorityLabelForAlerts([lowAlert]), 'priority/P2');
+    assert.strictEqual(getPriorityLabelForAlerts([unknownAlert]), 'priority/P2');
+
+    const criticalLabels = computeDesiredLabels([mediumAlert, criticalAlert], [
+      'bug',
+      'security',
+      'ready-for-plan',
+      'priority/P0',
+    ]);
+    assert.deepStrictEqual(criticalLabels.desiredLabels, ['bug', 'security', 'ready-for-plan', 'priority/P0']);
+    assert.deepStrictEqual(criticalLabels.appliedLabels, ['bug', 'security', 'ready-for-plan', 'priority/P0']);
+    assert.deepStrictEqual(criticalLabels.missingLabels, []);
+
+    const highLabels = computeDesiredLabels([mediumAlert, highAlert], [
+      'bug',
+      'security',
+      'ready-for-plan',
+      'priority/P1',
+    ]);
+    assert.deepStrictEqual(highLabels.desiredLabels, ['bug', 'security', 'ready-for-plan', 'priority/P1']);
+    assert.deepStrictEqual(highLabels.appliedLabels, ['bug', 'security', 'ready-for-plan', 'priority/P1']);
+    assert.deepStrictEqual(highLabels.missingLabels, []);
 
     const requests: RecordedRequest[] = [];
     const rawAlerts = [
@@ -508,7 +532,7 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
       highOrCriticalCount: 1,
       issueNumber: 101,
       issueUrl: 'https://github.com/tommardev/eshop-trust-checker/issues/101)[evil](https://evil.example',
-      appliedLabels: ['Bug', 'injected-untrusted-label'],
+      appliedLabels: ['Bug', 'Security', 'ready-for-plan', 'priority/P0', 'priority/P1', 'priority/P2', 'injected-untrusted-label'],
       missingLabels: [],
       dryRun: false,
       fingerprint: 'abcdef0123456789'.repeat(4),
@@ -516,7 +540,11 @@ describe('scripts/triage-codeql-alerts.mjs (offline unit & CLI tests)', () => {
     assert.strictEqual(summary.includes('evil.example'), false);
     assert.strictEqual(summary.includes('injected-untrusted-label'), false);
     assert.ok(summary.includes('| Tracking issue | #101 |'));
-    assert.ok(summary.includes('| Applied labels | `bug` |'));
+    assert.ok(
+      summary.includes(
+        '| Applied labels | `bug`, `security`, `ready-for-plan`, `priority/P0`, `priority/P1`, `priority/P2` |',
+      ),
+    );
 
     let errOut = '';
     const badTimeoutCode = await runCli(

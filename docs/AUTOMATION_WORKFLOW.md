@@ -81,7 +81,7 @@ All three automations enforce a strict **Pre-flight Guard Check** executed from 
 
 ## 3. Label Catalog (One-Time Setup)
 
-All 12 workflow labels are pre-created in the GitHub repository. **Automations must never attempt to create labels (`gh label create`) or require permissions to create labels.**
+All 12 workflow labels are pre-created in the GitHub repository (see [`docs/agents/planning.md`](agents/planning.md) for the additional 16 pre-created `Type`, `Effort`, and `Area` triage labels). **Automations must never attempt to create labels (`gh label create`) or require permissions to create labels.** CodeQL triage assigns `priority/P*` on issue creation only; subsequent body updates omit `labels` to preserve active lifecycle locks.
 
 | Label | Color | Description | Owner / Transition |
 | :--- | :--- | :--- | :--- |
@@ -158,7 +158,7 @@ All three automations share a single source of truth for `Preamble & Operating R
      - Check `gh pr list --state open --json number,title,url --limit 10`: If any open PR exists, exit immediately.
      - Fetch `gh issue list --state open --limit 100 --json number,title,url,createdAt,labels,body,comments`:
        - **Core 1b**: If any open issue has `automation-failed`, `in-progress`, `planning-in-progress`, `review-in-progress`, or `implemented`, exit immediately.
-       - **Core 2**: Filter the snapshot for `plan-ready`. If no open issue has `plan-ready`, exit cleanly. Prefer `plan-ready` issues in strict priority order (`priority/P0` → `priority/P1` → `priority/P2` → `priority/P3` → unlabeled); within the highest tier, pick the single oldest `plan-ready` issue `<NUMBER>`.
+       - **Core 2**: Filter the snapshot for `plan-ready`. If no open issue has `plan-ready`, exit cleanly. Prefer `plan-ready` issues in strict priority order (`priority/P0` → `priority/P1` → `priority/P2` → `priority/P3` → unlabeled); within the highest tier, break ties by lowest issue number / earliest `createdAt` to pick `<NUMBER>`.
   2. **Claim Issue Early**:
      - Immediately swap `gh issue edit <NUMBER> --remove-label "plan-ready" --add-label "in-progress"` before reading `AGENTS.md`, plan files, or pulling `main`.
   3. **Ensure Clean `main`, Sync Main & Load Plan**:
