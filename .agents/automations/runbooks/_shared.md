@@ -37,7 +37,7 @@ This document defines the harness-agnostic operating rules shared across all aut
 - Never include backticks, `$`, `$(...)`, `{...}`, `<(...)`, or multi-line strings in command arguments.
 - Write multi-line markdown payloads (commits, PR bodies, issue comments, review summaries) via `write_file` to gitignored `.gh-*-body.md` files (`.gitignore` covers `.gh-*-body.md`).
 - Never pass `--search` to `gh pr list` or `gh issue list` (always inspect JSON snapshots).
-- Never run `gh label create` (all 8 workflow labels are pre-created in GitHub).
+- Never run `gh label create` (all 12 workflow labels are pre-created in GitHub).
 - Never pass `--no-verify` to `git commit`.
 
 ---

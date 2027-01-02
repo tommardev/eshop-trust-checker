@@ -13,28 +13,46 @@ export const MAX_TIMEOUT_MS = 30_000;
 export const MAX_PAGES = 10;
 export const GITHUB_API_BASE = 'https://api.github.com';
 export const ISSUE_TITLE = 'security: remediate open CodeQL alerts on main';
-export const BASE_LABELS = ['bug', 'ready-for-plan'];
-export const PRIORITY_LABEL = 'priority';
+export const BASE_LABELS = ['bug', 'security', 'ready-for-plan'];
+export const PRIORITY_P0_LABEL = 'priority/P0';
+export const PRIORITY_P1_LABEL = 'priority/P1';
+export const PRIORITY_P2_LABEL = 'priority/P2';
 
 const REPOSITORY_SLUG_REGEX = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const BRANCH_NAME_REGEX = /^[A-Za-z0-9._/-]+$/;
 const UNSAFE_URL_MARKDOWN_REGEX = /[\s()<>[\]\\`]/;
 const NEXT_LINK_REL_REGEX = /;\s*rel\s*=\s*(?:"next"|'next'|next)(?:\s*;|\s*$)/i;
-const KNOWN_TRIAGE_LABELS = [...BASE_LABELS, PRIORITY_LABEL];
+const KNOWN_TRIAGE_LABELS = [
+  ...BASE_LABELS,
+  PRIORITY_P0_LABEL,
+  PRIORITY_P1_LABEL,
+  PRIORITY_P2_LABEL,
+];
 const DECIMAL_DIGITS = '0123456789';
 const HEX_DIGITS = '0123456789abcdef';
 
-/** @type {Record<string, number>} */
-const SEVERITY_RANK = {
-  critical: 0,
-  high: 1,
-  medium: 2,
-  low: 3,
-  error: 4,
-  warning: 5,
-  note: 6,
-  unknown: 7,
-};
+/** @type {Map<string, number>} */
+const SEVERITY_RANK = new Map([
+  ['critical', 0],
+  ['high', 1],
+  ['medium', 2],
+  ['low', 3],
+  ['error', 4],
+  ['warning', 5],
+  ['note', 6],
+  ['unknown', 7],
+]);
+/** @type {Map<string, number>} */
+const PRIORITY_LABEL_RANK = new Map([
+  ['priority/p0', 0],
+  ['priority/p1', 1],
+  ['priority/p2', 2],
+  ['priority/p3', 3],
+]);
+const TRUSTED_AUTHOR_ASSOCIATIONS = new Set(['OWNER', 'MEMBER', 'COLLABORATOR']);
+const TRUSTED_BOT_LOGINS = new Set(['github-actions[bot]']);
+const LOOPBACK_API_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+const MAX_ALLOWED_PAGES = 100;
 
 /**
  * @typedef {object} NormalizedCodeqlAlert
@@ -63,6 +81,8 @@ const SEVERITY_RANK = {
  * @property {string} [html_url]
  * @property {unknown} [pull_request]
  * @property {Array<{ name?: string } | string>} [labels]
+ * @property {{ login?: string | null } | null} [user]
+ * @property {string | null} [author_association]
  */
 
 /**
@@ -104,6 +124,7 @@ const SEVERITY_RANK = {
  * @property {unknown} [body]
  * @property {number} [timeoutMs]
  * @property {typeof fetch} [fetchImpl]
+ * @property {boolean} [allowNotFound]
  */
 
 /**
@@ -322,8 +343,8 @@ export function normalizeAlert(raw) {
  */
 export function sortAlerts(alerts) {
   return [...alerts].sort((a, b) => {
-    const rankA = SEVERITY_RANK[a.severity] ?? SEVERITY_RANK.unknown;
-    const rankB = SEVERITY_RANK[b.severity] ?? SEVERITY_RANK.unknown;
+    const rankA = SEVERITY_RANK.get(a.severity) ?? 7;
+    const rankB = SEVERITY_RANK.get(b.severity) ?? 7;
     if (rankA !== rankB) {
       return rankA - rankB;
     }
@@ -345,6 +366,23 @@ export function sortAlerts(alerts) {
  */
 export function hasHighOrCriticalAlerts(alerts) {
   return alerts.some((alert) => alert.severity === 'critical' || alert.severity === 'high');
+}
+
+/**
+ * Maps the highest severity among open CodeQL alerts to a repository priority label.
+ * Expects a non-empty normalized alert list (falls back to `priority/P2` otherwise).
+ *
+ * @param {NormalizedCodeqlAlert[]} alerts
+ * @returns {string}
+ */
+export function getPriorityLabelForAlerts(alerts) {
+  if (alerts.some((alert) => alert.severity === 'critical')) {
+    return PRIORITY_P0_LABEL;
+  }
+  if (alerts.some((alert) => alert.severity === 'high')) {
+    return PRIORITY_P1_LABEL;
+  }
+  return PRIORITY_P2_LABEL;
 }
 
 /**
@@ -383,9 +421,7 @@ export function extractFingerprint(body) {
  * @returns {DesiredLabelsResult}
  */
 export function computeDesiredLabels(alerts, existingRepoLabelNames) {
-  const desiredLabels = hasHighOrCriticalAlerts(alerts)
-    ? [...BASE_LABELS, PRIORITY_LABEL]
-    : [...BASE_LABELS];
+  const desiredLabels = [...BASE_LABELS, getPriorityLabelForAlerts(alerts)];
 
   /** @type {Map<string, string>} */
   const existingByLower = new Map();
@@ -414,6 +450,67 @@ export function computeDesiredLabels(alerts, existingRepoLabelNames) {
 }
 
 /**
+ * Returns true when an issue carrying `TRIAGE_MARKER` was authored by GitHub Actions
+ * or a repository maintainer (`OWNER`, `MEMBER`, `COLLABORATOR`), preventing marker hijack.
+ *
+ * @param {RawGitHubIssue} issue
+ * @returns {boolean}
+ */
+export function isTrustedTriageIssueAuthor(issue) {
+  const login = String(issue?.user?.login ?? '').trim().toLowerCase();
+  if (TRUSTED_BOT_LOGINS.has(login)) {
+    return true;
+  }
+  const assoc = String(issue?.author_association ?? '').trim().toUpperCase();
+  return TRUSTED_AUTHOR_ASSOCIATIONS.has(assoc);
+}
+
+/**
+ * Computes monotonic priority escalation for an existing open tracking issue.
+ * Only escalates when the issue already carries a strictly lower `priority/P*` label
+ * (e.g. `priority/P2` -> `priority/P0`), never auto-downgrades human overrides, and
+ * respects `skip-automation`.
+ *
+ * @param {NormalizedCodeqlAlert[]} alerts
+ * @param {Array<{ name?: string } | string> | undefined} existingIssueLabels
+ * @returns {{ desiredPriority: string, lowerPriorityLabels: string[] } | null}
+ */
+export function computePriorityEscalation(alerts, existingIssueLabels) {
+  if (!Array.isArray(existingIssueLabels) || existingIssueLabels.length === 0) {
+    return null;
+  }
+
+  const labelNames = existingIssueLabels
+    .map((label) => String(typeof label === 'string' ? label : (label?.name ?? '')).trim())
+    .filter(Boolean);
+
+  if (labelNames.some((name) => name.toLowerCase() === 'skip-automation')) {
+    return null;
+  }
+
+  const desiredPriority = getPriorityLabelForAlerts(alerts);
+  const desiredRank = PRIORITY_LABEL_RANK.get(desiredPriority.toLowerCase());
+  if (desiredRank === undefined) {
+    return null;
+  }
+
+  /** @type {string[]} */
+  const lowerPriorityLabels = [];
+  for (const name of labelNames) {
+    const rank = PRIORITY_LABEL_RANK.get(name.toLowerCase());
+    if (rank === undefined) {
+      continue;
+    }
+    if (rank <= desiredRank) {
+      return null;
+    }
+    lowerPriorityLabels.push(name);
+  }
+
+  return lowerPriorityLabels.length > 0 ? { desiredPriority, lowerPriorityLabels } : null;
+}
+
+/**
  * Renders the rolling CodeQL alert triage GitHub Issue body.
  *
  * @param {{ alerts: NormalizedCodeqlAlert[], fingerprint: string, branch: string, repository: string }} params
@@ -421,14 +518,14 @@ export function computeDesiredLabels(alerts, existingRepoLabelNames) {
  */
 export function renderTriageIssueBody({ alerts, fingerprint, branch, repository }) {
   const sorted = sortAlerts(alerts);
-  /** @type {Record<string, number>} */
-  const counts = {};
+  /** @type {Map<string, number>} */
+  const counts = new Map();
   for (const alert of sorted) {
-    counts[alert.severity] = (counts[alert.severity] ?? 0) + 1;
+    counts.set(alert.severity, (counts.get(alert.severity) ?? 0) + 1);
   }
 
-  const severitySummary = Object.entries(counts)
-    .sort(([sevA], [sevB]) => (SEVERITY_RANK[sevA] ?? 7) - (SEVERITY_RANK[sevB] ?? 7))
+  const severitySummary = [...counts.entries()]
+    .sort(([sevA], [sevB]) => (SEVERITY_RANK.get(sevA) ?? 7) - (SEVERITY_RANK.get(sevB) ?? 7))
     .map(([sev, count]) => `${sev}: ${count}`)
     .join(', ');
 
@@ -523,18 +620,8 @@ export function renderRunSummary({
       : `#${issueNumText}`
     : 'none';
 
-  /** @type {string[]} */
-  const canonicalApplied = [];
-  for (const label of appliedLabels) {
-    const lower = String(label ?? '').trim().toLowerCase();
-    const matchedKnown = KNOWN_TRIAGE_LABELS.find((known) => known.toLowerCase() === lower);
-    if (matchedKnown) {
-      canonicalApplied.push(`\`${matchedKnown}\``);
-    }
-  }
-  const appliedCell = canonicalApplied.length > 0 ? canonicalApplied.join(', ') : 'none';
-  const missingCell =
-    missingLabels.length > 0 ? missingLabels.map((l) => `\`${escapeMarkdownInline(l)}\``).join(', ') : 'none';
+  const appliedCell = formatAllowlistedLabelCell(appliedLabels);
+  const missingCell = formatAllowlistedLabelCell(missingLabels);
   const safeOpenCount = formatUntaintedNonNegativeInt(openAlertsCount);
   const safeHighOrCriticalCount = formatUntaintedNonNegativeInt(highOrCriticalCount);
   const safeFingerprintPrefix = formatUntaintedHexPrefix(fingerprint, 12);
@@ -555,14 +642,35 @@ export function renderRunSummary({
 }
 
 /**
+ * Filters label names through the canonical `KNOWN_TRIAGE_LABELS` allowlist so
+ * Markdown summary rendering remains untainted.
+ *
+ * @param {string[]} labels
+ * @returns {string}
+ */
+function formatAllowlistedLabelCell(labels) {
+  /** @type {string[]} */
+  const canonical = [];
+  for (const label of labels) {
+    const lower = String(label ?? '').trim().toLowerCase();
+    const matchedKnown = KNOWN_TRIAGE_LABELS.find((known) => known.toLowerCase() === lower);
+    if (matchedKnown) {
+      canonical.push(`\`${matchedKnown}\``);
+    }
+  }
+  return canonical.length > 0 ? canonical.join(', ') : 'none';
+}
+
+/**
  * Extracts and validates the `rel="next"` URL from a GitHub REST API `Link` header.
- * Rejects any cross-origin or out-of-prefix redirect URLs.
+ * Rejects any cross-origin, out-of-prefix, or endpoint-switching redirect URLs.
  *
  * @param {string | null | undefined} linkHeader
  * @param {string} [apiBase]
+ * @param {string} [expectedPathname]
  * @returns {string | null}
  */
-export function parseNextLink(linkHeader, apiBase = GITHUB_API_BASE) {
+export function parseNextLink(linkHeader, apiBase = GITHUB_API_BASE, expectedPathname = '') {
   if (!linkHeader) {
     return null;
   }
@@ -597,6 +705,11 @@ export function parseNextLink(linkHeader, apiBase = GITHUB_API_BASE) {
     ) {
       throw new Error(`Refusing cross-origin pagination Link URL: "${candidate}"`);
     }
+    if (expectedPathname && parsedCandidate.pathname !== expectedPathname) {
+      throw new Error(
+        `Refusing pagination Link URL with unexpected path "${parsedCandidate.pathname}" (expected "${expectedPathname}")`,
+      );
+    }
     return parsedCandidate.toString();
   }
 
@@ -613,7 +726,14 @@ export function parseNextLink(linkHeader, apiBase = GITHUB_API_BASE) {
  */
 export async function githubRequestJson(
   url,
-  { token, method = 'GET', body, timeoutMs = DEFAULT_TIMEOUT_MS, fetchImpl = globalThis.fetch },
+  {
+    token,
+    method = 'GET',
+    body,
+    timeoutMs = DEFAULT_TIMEOUT_MS,
+    fetchImpl = globalThis.fetch,
+    allowNotFound = false,
+  },
 ) {
   const safeTimeoutMs = normalizeTimeoutMs(timeoutMs);
   const controller = new AbortController();
@@ -651,8 +771,13 @@ export async function githubRequestJson(
     }
 
     if (!response.ok) {
+      if (allowNotFound && response.status === 404) {
+        await response.body?.cancel().catch(() => {});
+        return { data: null, linkHeader: null, status: 404 };
+      }
       const errorText = await response.text().catch(() => '');
-      const snippet = errorText.replace(/\s+/g, ' ').trim().slice(0, 200);
+      const sanitizedText = redactSecret(errorText, token);
+      const snippet = sanitizedText.replace(/\s+/g, ' ').trim().slice(0, 200);
       throw new Error(
         redactSecret(
           `GitHub API ${method} ${url} failed with HTTP ${response.status}${snippet ? `: ${snippet}` : ''}`,
@@ -698,6 +823,13 @@ export async function fetchAllPages(
     maxPages = MAX_PAGES,
   },
 ) {
+  if (!Number.isInteger(maxPages) || maxPages < 1 || maxPages > MAX_ALLOWED_PAGES) {
+    throw new Error(
+      `Invalid maxPages value: "${maxPages}" (expected integer 1..${MAX_ALLOWED_PAGES})`,
+    );
+  }
+
+  const expectedPathname = new URL(initialUrl).pathname;
   /** @type {unknown[]} */
   const items = [];
   /** @type {string | null} */
@@ -714,7 +846,7 @@ export async function fetchAllPages(
       throw new Error(`Expected array response from GitHub API (${nextUrl})`);
     }
     items.push(...data);
-    nextUrl = parseNextLink(linkHeader, apiBase);
+    nextUrl = parseNextLink(linkHeader, apiBase, expectedPathname);
   }
 
   if (nextUrl) {
@@ -762,7 +894,11 @@ export async function triageCodeqlAlerts({
 
   const normalizedApiBase = stripTrailingSlashes(String(apiBase || GITHUB_API_BASE));
   const parsedApiBase = new URL(normalizedApiBase);
-  if (parsedApiBase.protocol !== 'https:' && parsedApiBase.protocol !== 'http:') {
+  const isAllowedProtocol =
+    parsedApiBase.protocol === 'https:' ||
+    (parsedApiBase.protocol === 'http:' &&
+      LOOPBACK_API_HOSTS.has(parsedApiBase.hostname.toLowerCase()));
+  if (!isAllowedProtocol || parsedApiBase.username || parsedApiBase.password) {
     throw new Error(`Invalid GitHub API base URL: "${normalizedApiBase}"`);
   }
 
@@ -804,7 +940,8 @@ export async function triageCodeqlAlerts({
         typeof item.number === 'number' &&
         Number.isInteger(item.number) &&
         item.number > 0 &&
-        String(item.body ?? '').includes(TRIAGE_MARKER),
+        String(item.body ?? '').includes(TRIAGE_MARKER) &&
+        isTrustedTriageIssueAuthor(item),
     )
     .sort((a, b) => a.number - b.number);
 
@@ -897,17 +1034,20 @@ export async function triageCodeqlAlerts({
     }
   } else if (existingIssue) {
     const existingFingerprint = extractFingerprint(existingIssue.body);
-    if (existingFingerprint === fingerprint) {
+    const bodyNeedsUpdate = existingFingerprint !== fingerprint;
+    const escalation = computePriorityEscalation(alerts, existingIssue.labels);
+
+    if (!bodyNeedsUpdate && !escalation) {
       action = 'unchanged';
     } else {
-      const updatedBody = renderTriageIssueBody({
-        alerts,
-        fingerprint,
-        branch: safeBranch,
-        repository: safeRepo,
-      });
       action = 'updated';
-      if (!dryRun) {
+      if (bodyNeedsUpdate && !dryRun) {
+        const updatedBody = renderTriageIssueBody({
+          alerts,
+          fingerprint,
+          branch: safeBranch,
+          repository: safeRepo,
+        });
         await githubRequestJson(`${repoBaseUrl}/issues/${existingIssue.number}`, {
           token: cleanToken,
           method: 'PATCH',
@@ -915,6 +1055,53 @@ export async function triageCodeqlAlerts({
           timeoutMs: safeTimeoutMs,
           fetchImpl,
         });
+      }
+
+      if (escalation) {
+        const rawLabels = /** @type {RawGitHubLabel[]} */ (
+          await fetchAllPages(`${repoBaseUrl}/labels?per_page=100`, {
+            token: cleanToken,
+            timeoutMs: safeTimeoutMs,
+            apiBase: normalizedApiBase,
+            fetchImpl,
+          })
+        );
+        const existingLabelNames = rawLabels
+          .map((item) => String(item?.name ?? '').trim())
+          .filter(Boolean);
+        const matchedPriority = existingLabelNames.find(
+          (name) => name.toLowerCase() === escalation.desiredPriority.toLowerCase(),
+        );
+
+        if (matchedPriority) {
+          appliedLabels = [matchedPriority];
+          if (!dryRun) {
+            await githubRequestJson(`${repoBaseUrl}/issues/${existingIssue.number}/labels`, {
+              token: cleanToken,
+              method: 'POST',
+              body: { labels: [matchedPriority] },
+              timeoutMs: safeTimeoutMs,
+              fetchImpl,
+            });
+            for (const staleLabel of escalation.lowerPriorityLabels) {
+              await githubRequestJson(
+                `${repoBaseUrl}/issues/${existingIssue.number}/labels/${encodeURIComponent(staleLabel)}`,
+                {
+                  token: cleanToken,
+                  method: 'DELETE',
+                  timeoutMs: safeTimeoutMs,
+                  fetchImpl,
+                  allowNotFound: true,
+                },
+              );
+            }
+          }
+        } else {
+          missingLabels = [escalation.desiredPriority];
+          if (!bodyNeedsUpdate) {
+            action = 'unchanged';
+          }
+        }
       }
     }
   }

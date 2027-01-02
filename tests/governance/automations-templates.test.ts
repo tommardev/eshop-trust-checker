@@ -221,6 +221,14 @@ function assertThinTriggerContract(
   );
 }
 
+function extractMarkdownSection(markdown: string, startHeading: string, nextHeadingPrefix = '\n## '): string {
+  const startIdx = markdown.indexOf(startHeading);
+  assert.ok(startIdx > -1, `Expected Markdown section heading "${startHeading}"`);
+  const afterStart = startIdx + startHeading.length;
+  const endIdx = markdown.indexOf(nextHeadingPrefix, afterStart);
+  return endIdx > -1 ? markdown.slice(startIdx, endIdx) : markdown.slice(startIdx);
+}
+
 describe('harness-agnostic automation templates, runbooks, and PR contract', () => {
   it('expected .agents/automations/ files exist and no stray sidecar.json or legacy sidecar.template.json exists under antigravity/', () => {
     for (const file of EXPECTED_AUTOMATION_FILES) {
@@ -410,9 +418,40 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       );
     }
 
+    const plannerStep1 = extractMarkdownSection(plannerRunbook, '## Step 1');
     assert.ok(
-      plannerRunbook.includes('review-in-progress'),
-      'Issue Planner runbook must include "review-in-progress" in Core 1b open-issue lock check',
+      plannerStep1.includes('review-in-progress'),
+      'Issue Planner Step 1 must include "review-in-progress" in Core 1b open-issue lock check',
+    );
+    assert.strictEqual(
+      plannerStep1.includes('skip-automation'),
+      false,
+      'Issue Planner Step 1 Core 1b lock check must not include "skip-automation" (would deadlock the queue)',
+    );
+
+    const plannerStep2 = extractMarkdownSection(plannerRunbook, '## Step 2');
+    const plannerSelectionTokens = [
+      'exclude any open issue carrying `skip-automation`',
+      '`priority/P0`',
+      '`priority/P1`',
+      '`priority/P2`',
+      '`priority/P3`',
+      'Unlabeled',
+      'Within the highest non-empty tier, prefer issues carrying `ready-for-plan`',
+    ] as const;
+    let lastPlannerIdx = -1;
+    for (const token of plannerSelectionTokens) {
+      const idx = plannerStep2.indexOf(token, lastPlannerIdx + 1);
+      assert.ok(
+        idx > lastPlannerIdx,
+        `Issue Planner Step 2 must include "${token}" in strict selection order`,
+      );
+      lastPlannerIdx = idx;
+    }
+    assert.strictEqual(
+      plannerStep2.includes('`priority`'),
+      false,
+      'Issue Planner Step 2 must not retain deprecated binary `priority` label',
     );
 
     assert.strictEqual(
@@ -487,9 +526,36 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       );
     }
 
+    const implementerStep1 = extractMarkdownSection(implementerRunbook, '## Step 1');
     assert.ok(
-      implementerRunbook.includes('review-in-progress'),
-      'Issue Implementer runbook must include "review-in-progress" in Core 1b open-issue lock check',
+      implementerStep1.includes('review-in-progress'),
+      'Issue Implementer Step 1 must include "review-in-progress" in Core 1b open-issue lock check',
+    );
+    assert.strictEqual(
+      implementerStep1.includes('skip-automation'),
+      false,
+      'Issue Implementer Step 1 Core 1b lock check must not include "skip-automation"',
+    );
+    const implementerPriorityTokens = [
+      '`priority/P0`',
+      '`priority/P1`',
+      '`priority/P2`',
+      '`priority/P3`',
+      'unlabeled',
+    ] as const;
+    let lastImplementerIdx = -1;
+    for (const token of implementerPriorityTokens) {
+      const idx = implementerStep1.indexOf(token, lastImplementerIdx + 1);
+      assert.ok(
+        idx > lastImplementerIdx,
+        `Issue Implementer Step 1 must include "${token}" in strict priority order`,
+      );
+      lastImplementerIdx = idx;
+    }
+    assert.strictEqual(
+      implementerStep1.includes('`priority`'),
+      false,
+      'Issue Implementer Step 1 must not retain deprecated binary `priority` label',
     );
 
     assert.strictEqual(
@@ -1016,11 +1082,27 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       'gh issue create --title "follow up"',
       'gh issue edit 45 --add-label "priority"',
       'gh issue edit 45 --add-label priority',
+      'gh issue edit 45 --add-label "priority/P0"',
+      'gh issue edit 45 --add-label priority/P0',
+      'gh issue edit 45 --add-label "priority/P1"',
+      'gh issue edit 45 --add-label priority/P1',
+      'gh issue edit 45 --add-label "priority/P2"',
+      'gh issue edit 45 --add-label priority/P2',
+      'gh issue edit 45 --add-label "priority/P3"',
+      'gh issue edit 45 --add-label priority/P3',
+      'gh issue edit 45 --add-label "skip-automation"',
+      'gh issue edit 45 --add-label skip-automation',
+      'gh issue edit 45 --add-label "ready-for-plan"',
+      'gh issue edit 45 --add-label ready-for-plan',
       'gh issue edit 45 --add-label "plan-ready"',
       'gh issue edit 45 --remove-label "implemented"',
       'gh issue edit 45 --remove-label implemented',
       'gh issue edit 45 --remove-label "review-in-progress" --add-label "priority"',
+      'gh issue edit 45 --remove-label "review-in-progress" --add-label "priority/P0"',
+      'gh issue edit 45 --remove-label "review-in-progress" --add-label "skip-automation"',
+      'gh issue edit 45 --remove-label "review-in-progress" --add-label "ready-for-plan"',
       'gh issue edit 45 --remove-label "review-in-progress" --add-label "plan-ready"',
+      'gh issue edit 45 --add-label "automation-failed" --add-label "priority/P0"',
       'gh issue edit 45 --title "hijacked"',
       'gh label create review-in-progress',
       'gh label create automation-failed',
@@ -1205,15 +1287,65 @@ describe('harness-agnostic automation templates, runbooks, and PR contract', () 
       );
     }
 
-    assert.ok(
+    assert.match(
+      sharedRunbook,
+      /\b12 workflow labels\b/,
+      '_shared.md must document 12 pre-created workflow labels',
+    );
+    assert.strictEqual(
       sharedRunbook.includes('8 workflow labels'),
-      '_shared.md must document 8 pre-created workflow labels',
+      false,
+      '_shared.md must not retain stale 8 workflow labels count',
     );
     assert.strictEqual(
       sharedRunbook.includes('7 workflow labels'),
       false,
       '_shared.md must not retain stale 7 workflow labels count',
     );
+
+    const workflowDoc = readRepoText('docs/AUTOMATION_WORKFLOW.md');
+    const workflowSection3 = extractMarkdownSection(workflowDoc, '## 3.');
+    assert.ok(
+      workflowSection3.includes('All 12 workflow labels are pre-created'),
+      'docs/AUTOMATION_WORKFLOW.md Section 3 must document 12 pre-created workflow labels',
+    );
+    assert.strictEqual(
+      workflowSection3.includes('All 8 labels'),
+      false,
+      'docs/AUTOMATION_WORKFLOW.md Section 3 must not retain stale "All 8 labels" text',
+    );
+    assert.strictEqual(
+      workflowSection3.includes('| `priority` |'),
+      false,
+      'docs/AUTOMATION_WORKFLOW.md Section 3 catalog must not retain deprecated `priority` row',
+    );
+    const section3DataRows = workflowSection3
+      .split(/\r?\n/)
+      .filter((line) => /^\| `[^`]+` \|/.test(line));
+    assert.strictEqual(
+      section3DataRows.length,
+      12,
+      'docs/AUTOMATION_WORKFLOW.md Section 3 catalog must contain exactly 12 workflow label rows',
+    );
+    for (const workflowLabel of [
+      '`priority/P0`',
+      '`priority/P1`',
+      '`priority/P2`',
+      '`priority/P3`',
+      '`ready-for-plan`',
+      '`skip-automation`',
+      '`planning-in-progress`',
+      '`plan-ready`',
+      '`in-progress`',
+      '`implemented`',
+      '`review-in-progress`',
+      '`automation-failed`',
+    ]) {
+      assert.ok(
+        workflowSection3.includes(`| ${workflowLabel} |`),
+        `docs/AUTOMATION_WORKFLOW.md Section 3 catalog must list ${workflowLabel}`,
+      );
+    }
 
     const templatePaths = [
       '.agents/automations/antigravity/automation-issue-planner/automation.template.json',

@@ -61,11 +61,11 @@ Use these definitions to judge Type, Effort, Priority, and Area consistently. On
 - `effort/medium` — few files, one domain, light coordination
 - `effort/high` — cross-cutting, multiple domains, design decisions needed
 
-**Priority / Queueing** (use whichever model the repo defines — binary `priority` or tiered `P0`–`P3`, never invent both):
-- `P0` / `priority` — critical, blocking, or high-priority queue item to address first
-- `P1` — high priority, address soon
-- `P2` — backlog, when time permits
-- `P3` — nice to have
+**Priority / Queueing** (use whichever model the repo defines — tiered `priority/P0`–`priority/P3` / `P0`–`P3` or binary `priority`, never invent both; keep readiness/opt-out gates like `ready-for-plan` or `skip-automation` separate from priority):
+- `priority/P0` / `P0` / `priority` — critical, blocking, or active security issue to address first
+- `priority/P1` / `P1` — high priority, address soon
+- `priority/P2` / `P2` — medium priority / standard backlog, when time permits
+- `priority/P3` / `P3` — low priority / deferred / nice to have
 
 **Area / Phase** (one or more): Map to the repository's existing module, domain, or phase labels.
 
