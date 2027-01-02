@@ -81,7 +81,7 @@ All three automations enforce a strict **Pre-flight Guard Check** executed from 
 
 ## 3. Label Catalog (One-Time Setup)
 
-All 12 workflow labels are pre-created in the GitHub repository (see [`docs/agents/planning.md`](agents/planning.md) for the additional 16 pre-created `Type`, `Effort`, and `Area` triage labels). **Automations must never attempt to create labels (`gh label create`) or require permissions to create labels.** CodeQL triage assigns `priority/P*` on issue creation only; subsequent body updates omit `labels` to preserve active lifecycle locks.
+All 12 workflow labels are pre-created in the GitHub repository (see [`docs/agents/planning.md`](agents/planning.md) for the additional 16 pre-created `Type`, `Effort`, and `Area` triage labels). **Automations must never attempt to create labels (`gh label create`) or require permissions to create labels.** CodeQL triage assigns `priority/P*` on issue creation and monotonically escalates lower `priority/P*` labels on existing open tracking issues via targeted issue-label endpoints (`POST`/`DELETE /issues/{n}/labels`, omitting `labels` on `PATCH /issues/{n}` and never creating repo labels) so active lifecycle locks are preserved.
 
 | Label | Color | Description | Owner / Transition |
 | :--- | :--- | :--- | :--- |
